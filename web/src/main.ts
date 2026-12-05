@@ -81,15 +81,32 @@ async function main() {
       return [];
     }
   }
-  const [packed, pooled] = await Promise.all([manifest('/packs/'), manifest('/community/')]);
+  /** Dated pictures (the Christmas run): { "YYYY-MM-DD": packId } in /packs/calendar.json. */
+  async function calendarFile(): Promise<Record<string, string>> {
+    try {
+      const r = await fetch('/packs/calendar.json', { cache: 'no-cache' });
+      if (!r.ok || !r.headers.get('content-type')?.includes('json')) return {};
+      const c = await r.json();
+      return c && typeof c === 'object' && !Array.isArray(c) ? c : {};
+    } catch {
+      return {};
+    }
+  }
+  const [packed, pooled, calendar] = await Promise.all([manifest('/packs/'), manifest('/community/'), calendarFile()]);
   // Oldest first, so adding a picture appends instead of shifting everyone's rotation.
   pooled.sort((a, b) => (a.added ?? '').localeCompare(b.added ?? ''));
-  const pack: PackEntry[] = [...packed, ...pooled];
+  const datedOn = new Map(Object.entries(calendar).map(([day, id]) => [id, day]));
+  const allPictures: PackEntry[] = [...packed, ...pooled];
+  /** Pictures for free play: a dated picture joins once its day has come (no spoilers). */
+  const pack = allPictures.filter((e) => !datedOn.has(e.id) || (datedOn.get(e.id) ?? '') <= dateKey());
 
-  /** The daily puzzle only draws from pictures that existed before that day, so a picture
-   *  added during the day cannot change the day's puzzle under anyone's feet. */
+  /** The daily puzzle: that day's dated picture when there is one; otherwise it only draws
+   *  from pictures that existed before that day, so a picture added during the day cannot
+   *  change the day's puzzle under anyone's feet. */
   function dailyKey(day: string): string {
-    const pool = pack.filter((e) => !e.added || e.added.slice(0, 10) < day);
+    const dated = calendar[day];
+    if (dated && allPictures.some((e) => e.id === dated)) return `pack:${dated}`;
+    const pool = pack.filter((e) => (!e.added || e.added.slice(0, 10) < day) && !datedOn.has(e.id));
     if (!pool.length) return `scene:${dailySeed(day) % 100_000}`;
     return `pack:${pool[(dayNumber(day) - 1 + pool.length * 1000) % pool.length].id}`;
   }
@@ -102,7 +119,7 @@ async function main() {
       }
       if (key.startsWith('scene:')) return { key, bitmap: await fitBitmap(placeholderScene(Number(key.slice(6)))) };
       if (key.startsWith('pack:')) {
-        const e = pack.find((p) => p.id === key.slice(5));
+        const e = allPictures.find((p) => p.id === key.slice(5));
         if (!e) return null;
         const r = await fetch(`${e.base}${e.files.webp2048}`);
         if (!r.ok) return null;

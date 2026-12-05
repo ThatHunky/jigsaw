@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notes": "v2 art direction: describe a real medium and process instead of quality buzzwords; ask for imperfection; vary light and weather; no mascot cats; explicit avoid-list for the generic AI look. Each image uses its style's medium unless it names one in `medium`.",
+  "notes": "v2 art direction: describe a real medium and process instead of quality buzzwords; ask for imperfection; vary light and weather; no mascot cats; explicit avoid-list for the generic AI look. Each image uses its style's medium unless it names one in `medium`. xmas: one picture per day 2026-12-06..2027-01-01 (`date`), shown as that day's daily puzzle via web/public/packs/calendar.json; Ukrainian calendar (Holy Eve 24 Dec, Christmas 25 Dec, Malanka 31 Dec), no Ded Moroz, no fireworks.",
   "mediums": {
     "lofi": "A hand-painted background from a 1990s Japanese anime film: poster colour on paper, flat layered colour with soft painted edges, visible brush texture, slightly imperfect hand-ruled linework, a restrained palette.",
     "cozy": "A picture-book illustration in gouache and coloured pencil on textured watercolour paper, in the manner of mid-century European children's books: visible brushstrokes and pencil hatching, slightly naive hand-drawn perspective, an earthy palette with a few bright accents, paper grain showing through.",
@@ -8,43 +8,425 @@
     "petrykivka": "An authentic Petrykivka decorative painting from Ukraine, painted by hand on paper with a cat-hair brush and fingertip strokes: flat tempera colour without shading, confident tapering 'grain' and 'comma' strokes, the slight irregularity of a real hand-painted piece.",
     "stilllife": "A documentary still-life photograph in soft daylight from a window, shot on a 50mm lens, natural shadows, real surface textures, true-to-life colour."
   },
-  "styleMedium": { "lofi": "lofi", "cozy": "cozy", "landscape": "photo", "ukrainian": "photo" },
+  "styleMedium": {
+    "lofi": "lofi",
+    "cozy": "cozy",
+    "landscape": "photo",
+    "ukrainian": "photo",
+    "xmas": "cozy"
+  },
   "suffix": "Composition: a full scene with texture and colour variation spread across the whole frame and no large empty areas, landscape 4:3. Avoid the generic AI-image look: no glow or bloom, no lens flare, no sparkles or floating particles, no oversaturated or neon colours, no HDR or over-sharpened rendering, no plastic-smooth surfaces, no perfectly symmetrical staging. Absolutely no text, letters, numbers, writing on signs or labels, logos, signatures or watermarks.",
   "images": [
-    { "id": "lofi-rainy-study", "style": "lofi", "title": "Rainy Study", "prompt": "A student's small bedroom desk by a window on a grey rainy afternoon, rain streaking the glass, wet rooftops and apartment blocks outside, a desk lamp switched on, stacks of textbooks, a pencil cup, headphones, a potted pothos, photos pinned to a corkboard." },
-    { "id": "lofi-rooftop-garden", "style": "lofi", "title": "Rooftop Garden", "prompt": "A rooftop garden on an apartment building on a hazy summer afternoon: potted tomatoes and herbs in polystyrene boxes, laundry drying on lines, a water tank, an old bicycle, pigeons, and a dense jumble of neighbouring rooftops, antennas and balconies stretching away." },
-    { "id": "lofi-train-window", "style": "lofi", "title": "Local Train", "prompt": "Inside an old local train carriage in late afternoon, worn green seats, hand straps, sunlight striping the floor, and through the windows passing rice paddies, farmhouses, utility poles and wooded hills." },
-    { "id": "lofi-music-room", "style": "lofi", "title": "Music Room", "prompt": "A cramped music room in the evening lit by one table lamp, an upright piano, a record player, shelves of records in plain coloured sleeves, an acoustic guitar on a stand, sheet music on the floor, a rug, houseplants and a window showing the street outside." },
-    { "id": "lofi-night-kitchen", "style": "lofi", "title": "Night Kitchen", "prompt": "A tiny apartment kitchen at night, a pot of noodles on a gas stove, pans hanging from a rail, unlabelled glass jars of rice, beans and spices, herbs on the windowsill, dishes in a drying rack, children's drawings on the fridge, lit windows of other flats outside." },
-    { "id": "lofi-blossom-street", "style": "lofi", "title": "Blossom Street", "prompt": "A narrow residential street on a spring morning, cherry trees in bloom over garden walls, petals on the asphalt, parked bicycles, small two-storey houses with potted plants by the doors, overhead wires and utility poles." },
-    { "id": "lofi-canal-dusk", "style": "lofi", "title": "Canal Evening", "prompt": "A canal in an old town at blue hour, tall narrow houses of brick and painted plaster, flower boxes, bicycles chained to a railing on a stone bridge, small boats moored along the quay, lit windows reflected in the water." },
-    { "id": "lofi-plant-shop", "style": "lofi", "title": "Plant Shop", "prompt": "Inside a small cluttered plant shop on an overcast day, shelves crowded with pots of every size, hanging ferns, cacti on the counter, a watering can, bags of soil, a shopkeeper repotting a plant at a worn wooden counter." },
-
-    { "id": "cozy-bookshop", "style": "cozy", "title": "Bookshop", "prompt": "A cramped second-hand bookshop, crooked shelves packed with books, a wooden ladder, piles of books on the floor, an old armchair with a reading lamp, a shop dog asleep by the stove, rain outside the window." },
-    { "id": "cozy-bakery", "style": "cozy", "title": "Village Bakery", "prompt": "A village bakery early in the morning, loaves and buns on wooden racks and in baskets, a baker sliding bread from a brick oven, flour sacks, a queue of neighbours with shopping baskets, a tiled floor dusted with flour." },
-    { "id": "cozy-winter-cabin", "style": "cozy", "title": "Winter Evening", "prompt": "The inside of a wooden cottage on a winter evening, a tiled stove, a family playing cards at a table, knitted socks drying on a line, jars of preserves on shelves, skis by the door, snowy fir trees and a sledge outside the window." },
-    { "id": "cozy-treehouse-village", "style": "cozy", "title": "Treehouse Village", "prompt": "A village of small wooden houses built in the branches of big old oaks, linked by rope bridges and ladders, washing on lines, children climbing, a goat grazing below beside a stream with a little wooden bridge." },
-    { "id": "cozy-apothecary", "style": "cozy", "title": "Herb Shop", "prompt": "An old herbalist's shop, walls of small wooden drawers and shelves of brown and green glass bottles, bundles of herbs drying from the ceiling beams, a brass scale and mortar on the counter, an old woman wrapping a parcel for a customer." },
-    { "id": "cozy-fishing-harbour", "style": "cozy", "title": "Fishing Harbour", "prompt": "A small fishing harbour on a breezy day, painted wooden boats tied up together, fishermen mending nets, crates and buoys on the quay, gulls, whitewashed cottages climbing the hill behind, a stone lighthouse at the end of the pier." },
-    { "id": "cozy-mushroom-forest", "style": "cozy", "title": "Forest Floor", "prompt": "A close view of a forest floor in autumn, a family of hedgehogs, mice gathering berries, ferns, moss-covered roots, fallen leaves, acorns, toadstools and a few tiny doors in a tree stump, dappled light." },
-    { "id": "cozy-garden-tea", "style": "cozy", "title": "Garden Tea", "prompt": "A long table set for tea in an overgrown cottage garden, mismatched cups and teapots, plates of cake and plums, neighbours chatting, a dog under the table, hollyhocks, a vegetable patch, a wooden shed and a washing line." },
-
-    { "id": "landscape-tuscany", "style": "landscape", "title": "Tuscan Farm", "prompt": "Rolling farmland in Tuscany in early summer morning haze, a stone farmhouse among cypresses, olive groves, rows of vines, poppies along a dirt track in the foreground, layered hills fading into the distance." },
-    { "id": "landscape-provence", "style": "landscape", "title": "Lavender Rows", "prompt": "Lavender fields in Provence in July, rows of lavender in full bloom leading to an old stone farmhouse, a line of plane trees, a tractor at the field edge, wheat fields and hills behind under a cloudy sky." },
-    { "id": "landscape-kyoto-maples", "style": "landscape", "title": "Temple Garden", "prompt": "A Japanese temple garden in November, red, orange and still-green maple leaves, a wooden temple hall, a stone lantern, a pond with fallen leaves and koi, moss, stepping stones, a few visitors in coats." },
-    { "id": "landscape-lofoten", "style": "landscape", "title": "Fishing Village", "prompt": "A fishing village on a Norwegian fjord on an overcast day, red and ochre wooden cabins on stilts, fishing boats, wooden drying racks, steep rocky mountains with patches of snow, choppy grey-green water." },
-    { "id": "landscape-tulips", "style": "landscape", "title": "Bulb Fields", "prompt": "Tulip fields in the Netherlands in April, long strips of red, yellow, pink and purple tulips, a farmer on a bicycle along a ditch, farmhouses and a windmill among bare trees, a broken cloudy sky." },
-    { "id": "landscape-coral-reef", "style": "landscape", "title": "Coral Reef", "prompt": "A shallow coral reef photographed underwater, branching and table corals, sea fans, an anemone with clownfish, parrotfish and a school of small silver fish, natural blue-green water colour." },
-    { "id": "landscape-alpine-meadow", "style": "landscape", "title": "Alpine Meadow", "prompt": "An alpine meadow in July full of wildflowers, a weathered wooden hay barn, cows with bells, a hiking trail, a small lake, spruce forest and rocky peaks with snowfields, clouds building in the afternoon." },
-    { "id": "landscape-cinque-terre", "style": "landscape", "title": "Cliff Village", "prompt": "A Ligurian fishing village on a cliff, tightly packed houses in faded pastel plaster with green shutters, boats pulled up on the slipway, terraced vineyards and drystone walls above, rocky coast, late afternoon light." },
-
-    { "id": "ukrainian-petrykivka-flowers", "style": "ukrainian", "medium": "petrykivka", "title": "Petrykivka Bouquet", "prompt": "A large bouquet composition filling the sheet: stylised peonies, poppies, cornflowers, viburnum berries, wheat ears and curling leaves in red, orange, yellow, blue and green on a black background." },
-    { "id": "ukrainian-petrykivka-birds", "style": "ukrainian", "medium": "petrykivka", "title": "Petrykivka Birds", "prompt": "Two fantastical birds facing each other among branches of viburnum, sunflowers, poppies and grapes, dense flowing leaves and berries filling the sheet, on a warm cream background." },
-    { "id": "ukrainian-carpathian-village", "style": "ukrainian", "title": "Carpathian Village", "prompt": "A village in the Ukrainian Carpathians in October, wooden houses with tin roofs scattered along a valley, a wooden church, haystacks, orange and red beech forests with dark spruce, wildflowers and a fence in the foreground." },
-    { "id": "ukrainian-lviv-rooftops", "style": "ukrainian", "title": "Lviv Rooftops", "prompt": "A view over the old town of Lviv, Ukraine, on an autumn afternoon: red tile roofs, chimneys, church domes and bell towers, baroque and art-nouveau facades in ochre and green, trees turning yellow." },
-    { "id": "ukrainian-pysanky", "style": "ukrainian", "medium": "stilllife", "title": "Pysanky", "prompt": "Dozens of traditional Ukrainian pysanky with geometric and floral wax-resist patterns in red, black, yellow, green and blue, heaped in a wooden bowl and spread on an embroidered linen rushnyk, sprigs of pussy willow, a candle and a beeswax kistka tool." },
-    { "id": "ukrainian-hata-garden", "style": "ukrainian", "title": "Village Hata", "prompt": "A traditional whitewashed Ukrainian hata with a thatched roof and blue-painted window frames in a summer village garden: sunflowers, mallows, marigolds, a wattle fence with clay pots hung on it, cherry trees, a well, chickens in the yard." },
-    { "id": "ukrainian-kamianets-castle", "style": "ukrainian", "title": "Kamianets Fortress", "prompt": "The Kamianets-Podilskyi fortress in Ukraine in autumn, stone towers with conical roofs above a rocky canyon, the old stone bridge, the Smotrych river below, trees turning gold and red, an overcast sky with texture." },
-    { "id": "ukrainian-kyiv-lavra", "style": "ukrainian", "title": "Kyiv Lavra", "prompt": "The Kyiv Pechersk Lavra in Ukraine in autumn seen from a nearby hill, golden domes and white churches among yellow and orange trees, the Dnipro river and the city's left bank beyond, a soft overcast sky." }
+    {
+      "id": "lofi-rainy-study",
+      "style": "lofi",
+      "title": "Rainy Study",
+      "prompt": "A student's small bedroom desk by a window on a grey rainy afternoon, rain streaking the glass, wet rooftops and apartment blocks outside, a desk lamp switched on, stacks of textbooks, a pencil cup, headphones, a potted pothos, photos pinned to a corkboard."
+    },
+    {
+      "id": "lofi-rooftop-garden",
+      "style": "lofi",
+      "title": "Rooftop Garden",
+      "prompt": "A rooftop garden on an apartment building on a hazy summer afternoon: potted tomatoes and herbs in polystyrene boxes, laundry drying on lines, a water tank, an old bicycle, pigeons, and a dense jumble of neighbouring rooftops, antennas and balconies stretching away."
+    },
+    {
+      "id": "lofi-train-window",
+      "style": "lofi",
+      "title": "Local Train",
+      "prompt": "Inside an old local train carriage in late afternoon, worn green seats, hand straps, sunlight striping the floor, and through the windows passing rice paddies, farmhouses, utility poles and wooded hills."
+    },
+    {
+      "id": "lofi-music-room",
+      "style": "lofi",
+      "title": "Music Room",
+      "prompt": "A cramped music room in the evening lit by one table lamp, an upright piano, a record player, shelves of records in plain coloured sleeves, an acoustic guitar on a stand, sheet music on the floor, a rug, houseplants and a window showing the street outside."
+    },
+    {
+      "id": "lofi-night-kitchen",
+      "style": "lofi",
+      "title": "Night Kitchen",
+      "prompt": "A tiny apartment kitchen at night, a pot of noodles on a gas stove, pans hanging from a rail, unlabelled glass jars of rice, beans and spices, herbs on the windowsill, dishes in a drying rack, children's drawings on the fridge, lit windows of other flats outside."
+    },
+    {
+      "id": "lofi-blossom-street",
+      "style": "lofi",
+      "title": "Blossom Street",
+      "prompt": "A narrow residential street on a spring morning, cherry trees in bloom over garden walls, petals on the asphalt, parked bicycles, small two-storey houses with potted plants by the doors, overhead wires and utility poles."
+    },
+    {
+      "id": "lofi-canal-dusk",
+      "style": "lofi",
+      "title": "Canal Evening",
+      "prompt": "A canal in an old town at blue hour, tall narrow houses of brick and painted plaster, flower boxes, bicycles chained to a railing on a stone bridge, small boats moored along the quay, lit windows reflected in the water."
+    },
+    {
+      "id": "lofi-plant-shop",
+      "style": "lofi",
+      "title": "Plant Shop",
+      "prompt": "Inside a small cluttered plant shop on an overcast day, shelves crowded with pots of every size, hanging ferns, cacti on the counter, a watering can, bags of soil, a shopkeeper repotting a plant at a worn wooden counter."
+    },
+    {
+      "id": "cozy-bookshop",
+      "style": "cozy",
+      "title": "Bookshop",
+      "prompt": "A cramped second-hand bookshop, crooked shelves packed with books, a wooden ladder, piles of books on the floor, an old armchair with a reading lamp, a shop dog asleep by the stove, rain outside the window."
+    },
+    {
+      "id": "cozy-bakery",
+      "style": "cozy",
+      "title": "Village Bakery",
+      "prompt": "A village bakery early in the morning, loaves and buns on wooden racks and in baskets, a baker sliding bread from a brick oven, flour sacks, a queue of neighbours with shopping baskets, a tiled floor dusted with flour."
+    },
+    {
+      "id": "cozy-winter-cabin",
+      "style": "cozy",
+      "title": "Winter Evening",
+      "prompt": "The inside of a wooden cottage on a winter evening, a tiled stove, a family playing cards at a table, knitted socks drying on a line, jars of preserves on shelves, skis by the door, snowy fir trees and a sledge outside the window."
+    },
+    {
+      "id": "cozy-treehouse-village",
+      "style": "cozy",
+      "title": "Treehouse Village",
+      "prompt": "A village of small wooden houses built in the branches of big old oaks, linked by rope bridges and ladders, washing on lines, children climbing, a goat grazing below beside a stream with a little wooden bridge."
+    },
+    {
+      "id": "cozy-apothecary",
+      "style": "cozy",
+      "title": "Herb Shop",
+      "prompt": "An old herbalist's shop, walls of small wooden drawers and shelves of brown and green glass bottles, bundles of herbs drying from the ceiling beams, a brass scale and mortar on the counter, an old woman wrapping a parcel for a customer."
+    },
+    {
+      "id": "cozy-fishing-harbour",
+      "style": "cozy",
+      "title": "Fishing Harbour",
+      "prompt": "A small fishing harbour on a breezy day, painted wooden boats tied up together, fishermen mending nets, crates and buoys on the quay, gulls, whitewashed cottages climbing the hill behind, a stone lighthouse at the end of the pier."
+    },
+    {
+      "id": "cozy-mushroom-forest",
+      "style": "cozy",
+      "title": "Forest Floor",
+      "prompt": "A close view of a forest floor in autumn, a family of hedgehogs, mice gathering berries, ferns, moss-covered roots, fallen leaves, acorns, toadstools and a few tiny doors in a tree stump, dappled light."
+    },
+    {
+      "id": "cozy-garden-tea",
+      "style": "cozy",
+      "title": "Garden Tea",
+      "prompt": "A long table set for tea in an overgrown cottage garden, mismatched cups and teapots, plates of cake and plums, neighbours chatting, a dog under the table, hollyhocks, a vegetable patch, a wooden shed and a washing line."
+    },
+    {
+      "id": "landscape-tuscany",
+      "style": "landscape",
+      "title": "Tuscan Farm",
+      "prompt": "Rolling farmland in Tuscany in early summer morning haze, a stone farmhouse among cypresses, olive groves, rows of vines, poppies along a dirt track in the foreground, layered hills fading into the distance."
+    },
+    {
+      "id": "landscape-provence",
+      "style": "landscape",
+      "title": "Lavender Rows",
+      "prompt": "Lavender fields in Provence in July, rows of lavender in full bloom leading to an old stone farmhouse, a line of plane trees, a tractor at the field edge, wheat fields and hills behind under a cloudy sky."
+    },
+    {
+      "id": "landscape-kyoto-maples",
+      "style": "landscape",
+      "title": "Temple Garden",
+      "prompt": "A Japanese temple garden in November, red, orange and still-green maple leaves, a wooden temple hall, a stone lantern, a pond with fallen leaves and koi, moss, stepping stones, a few visitors in coats."
+    },
+    {
+      "id": "landscape-lofoten",
+      "style": "landscape",
+      "title": "Fishing Village",
+      "prompt": "A fishing village on a Norwegian fjord on an overcast day, red and ochre wooden cabins on stilts, fishing boats, wooden drying racks, steep rocky mountains with patches of snow, choppy grey-green water."
+    },
+    {
+      "id": "landscape-tulips",
+      "style": "landscape",
+      "title": "Bulb Fields",
+      "prompt": "Tulip fields in the Netherlands in April, long strips of red, yellow, pink and purple tulips, a farmer on a bicycle along a ditch, farmhouses and a windmill among bare trees, a broken cloudy sky."
+    },
+    {
+      "id": "landscape-coral-reef",
+      "style": "landscape",
+      "title": "Coral Reef",
+      "prompt": "A shallow coral reef photographed underwater, branching and table corals, sea fans, an anemone with clownfish, parrotfish and a school of small silver fish, natural blue-green water colour."
+    },
+    {
+      "id": "landscape-alpine-meadow",
+      "style": "landscape",
+      "title": "Alpine Meadow",
+      "prompt": "An alpine meadow in July full of wildflowers, a weathered wooden hay barn, cows with bells, a hiking trail, a small lake, spruce forest and rocky peaks with snowfields, clouds building in the afternoon."
+    },
+    {
+      "id": "landscape-cinque-terre",
+      "style": "landscape",
+      "title": "Cliff Village",
+      "prompt": "A Ligurian fishing village on a cliff, tightly packed houses in faded pastel plaster with green shutters, boats pulled up on the slipway, terraced vineyards and drystone walls above, rocky coast, late afternoon light."
+    },
+    {
+      "id": "ukrainian-petrykivka-flowers",
+      "style": "ukrainian",
+      "medium": "petrykivka",
+      "title": "Petrykivka Bouquet",
+      "prompt": "A large bouquet composition filling the sheet: stylised peonies, poppies, cornflowers, viburnum berries, wheat ears and curling leaves in red, orange, yellow, blue and green on a black background."
+    },
+    {
+      "id": "ukrainian-petrykivka-birds",
+      "style": "ukrainian",
+      "medium": "petrykivka",
+      "title": "Petrykivka Birds",
+      "prompt": "Two fantastical birds facing each other among branches of viburnum, sunflowers, poppies and grapes, dense flowing leaves and berries filling the sheet, on a warm cream background."
+    },
+    {
+      "id": "ukrainian-carpathian-village",
+      "style": "ukrainian",
+      "title": "Carpathian Village",
+      "prompt": "A village in the Ukrainian Carpathians in October, wooden houses with tin roofs scattered along a valley, a wooden church, haystacks, orange and red beech forests with dark spruce, wildflowers and a fence in the foreground."
+    },
+    {
+      "id": "ukrainian-lviv-rooftops",
+      "style": "ukrainian",
+      "title": "Lviv Rooftops",
+      "prompt": "A view over the old town of Lviv, Ukraine, on an autumn afternoon: red tile roofs, chimneys, church domes and bell towers, baroque and art-nouveau facades in ochre and green, trees turning yellow."
+    },
+    {
+      "id": "ukrainian-pysanky",
+      "style": "ukrainian",
+      "medium": "stilllife",
+      "title": "Pysanky",
+      "prompt": "Dozens of traditional Ukrainian pysanky with geometric and floral wax-resist patterns in red, black, yellow, green and blue, heaped in a wooden bowl and spread on an embroidered linen rushnyk, sprigs of pussy willow, a candle and a beeswax kistka tool."
+    },
+    {
+      "id": "ukrainian-hata-garden",
+      "style": "ukrainian",
+      "title": "Village Hata",
+      "prompt": "A traditional whitewashed Ukrainian hata with a thatched roof and blue-painted window frames in a summer village garden: sunflowers, mallows, marigolds, a wattle fence with clay pots hung on it, cherry trees, a well, chickens in the yard."
+    },
+    {
+      "id": "ukrainian-kamianets-castle",
+      "style": "ukrainian",
+      "title": "Kamianets Fortress",
+      "prompt": "The Kamianets-Podilskyi fortress in Ukraine in autumn, stone towers with conical roofs above a rocky canyon, the old stone bridge, the Smotrych river below, trees turning gold and red, an overcast sky with texture."
+    },
+    {
+      "id": "ukrainian-kyiv-lavra",
+      "style": "ukrainian",
+      "title": "Kyiv Lavra",
+      "prompt": "The Kyiv Pechersk Lavra in Ukraine in autumn seen from a nearby hill, golden domes and white churches among yellow and orange trees, the Dnipro river and the city's left bank beyond, a soft overcast sky."
+    },
+    {
+      "id": "xmas-st-nicholas-morning",
+      "style": "xmas",
+      "medium": "cozy",
+      "date": "2026-12-06",
+      "title": "St Nicholas Morning",
+      "prompt": "A child's small bedroom at dawn on St Nicholas Day in Ukraine: a frosty window with snow on the sill outside, a rumpled bed with an embroidered pillow, small wrapped presents, a honey gingerbread figure and a few tangerines tucked under the pillow, wool socks on a chair, a wooden toy shelf, a rag rug."
+    },
+    {
+      "id": "xmas-lviv-christmas-market",
+      "style": "xmas",
+      "medium": "photo",
+      "date": "2026-12-07",
+      "title": "Lviv Christmas Market",
+      "prompt": "Rynok Square in Lviv on a December evening, wooden market stalls with fir garlands and warm bulbs, people in winter coats holding paper cups, old pastel townhouses around the square, light snow on the cobblestones, a tall decorated Christmas tree in the middle distance."
+    },
+    {
+      "id": "xmas-snowy-tram-stop",
+      "style": "xmas",
+      "medium": "lofi",
+      "date": "2026-12-08",
+      "title": "Snowy Tram Stop",
+      "prompt": "A tram stop on a snowy city street at dusk, an old red-and-cream tram arriving, people waiting with shopping bags, string lights across the street, snow-covered parked cars, lit shop windows full of small decorations, overhead tram wires."
+    },
+    {
+      "id": "xmas-decorating-medianyky",
+      "style": "xmas",
+      "medium": "stilllife",
+      "date": "2026-12-09",
+      "title": "Decorating Medianyky",
+      "prompt": "Ukrainian honey gingerbread cookies (medianyky) shaped as stars, little houses, horses and angels, being decorated with white sugar icing on a floured wooden table, a piping bag, a cooling rack, a bowl of honey, cinnamon sticks, a linen towel, flour dust."
+    },
+    {
+      "id": "xmas-winter-kalyna",
+      "style": "xmas",
+      "medium": "petrykivka",
+      "date": "2026-12-10",
+      "title": "Winter Kalyna",
+      "prompt": "A Petrykivka winter composition: fir branches, clusters of red kalyna berries, white winter flowers and two small birds around a gold eight-pointed star, filling the whole sheet edge to edge on a deep blue ground."
+    },
+    {
+      "id": "xmas-carpathian-village-in-snow",
+      "style": "xmas",
+      "medium": "photo",
+      "date": "2026-12-11",
+      "title": "Carpathian Village in Snow",
+      "prompt": "A small Carpathian mountain village under fresh snow in the late afternoon, wooden houses with steep roofs, smoke rising from chimneys, a wooden fence, a winding road with sled tracks, spruce forest climbing the slopes behind, mountains fading into mist."
+    },
+    {
+      "id": "xmas-sledding-hill",
+      "style": "xmas",
+      "medium": "cozy",
+      "date": "2026-12-12",
+      "title": "Sledding Hill",
+      "prompt": "Children and parents sledding down a long snowy hill at the edge of a small town on a bright winter day, wooden sleds and plastic saucers, a snowman half built, a dog running alongside, little houses and a church dome below, bare birch trees."
+    },
+    {
+      "id": "xmas-wrapping-presents",
+      "style": "xmas",
+      "medium": "lofi",
+      "date": "2026-12-13",
+      "title": "Wrapping Presents",
+      "prompt": "A small living room late at night, a table covered in brown wrapping paper, ribbons, scissors and half-wrapped boxes, a mug of tea, a radio, a little fir tree with paper decorations in the corner, snow falling past the window and lit windows across the yard."
+    },
+    {
+      "id": "xmas-skating-on-the-lake",
+      "style": "xmas",
+      "medium": "photo",
+      "date": "2026-12-14",
+      "title": "Skating on the Lake",
+      "prompt": "People ice skating on a frozen lake at sunset ringed by a pine forest, scratched grey-white ice, a few benches with boots and bags on the shore, a wooden jetty frozen in, low pink and orange winter light."
+    },
+    {
+      "id": "xmas-old-glass-ornaments",
+      "style": "xmas",
+      "medium": "stilllife",
+      "date": "2026-12-15",
+      "title": "Old Glass Ornaments",
+      "prompt": "A wooden box of vintage hand-painted glass Christmas ornaments from Ukraine in nests of cotton wool and crumpled newspaper: birds, bells, icicles, cones and painted baubles, a few slightly chipped, a tangle of old tinsel, on a wooden table."
+    },
+    {
+      "id": "xmas-choosing-the-tree",
+      "style": "xmas",
+      "medium": "cozy",
+      "date": "2026-12-16",
+      "title": "Choosing the Tree",
+      "prompt": "A family choosing a Christmas tree in a snowy fir forest, a horse-drawn sleigh waiting on the path with a tree already tied on, the father with a saw, children in knitted hats, snow on every branch, a forester's wooden hut with smoke from the chimney."
+    },
+    {
+      "id": "xmas-station-in-the-snow",
+      "style": "xmas",
+      "medium": "lofi",
+      "date": "2026-12-17",
+      "title": "Station in the Snow",
+      "prompt": "A small railway station platform in heavy snowfall in the evening, a waiting train with lit windows, passengers with suitcases and wrapped gifts, a station clock without numbers, benches under a canopy, footprints in the snow, distant houses."
+    },
+    {
+      "id": "xmas-rooster-and-fir",
+      "style": "xmas",
+      "medium": "petrykivka",
+      "date": "2026-12-18",
+      "title": "Rooster and Fir",
+      "prompt": "A Petrykivka painting of a proud rooster among fir branches, red berries, wheat ears and winter flowers, every part of the sheet filled with confident brushstroke ornament on a warm black ground."
+    },
+    {
+      "id": "xmas-sofia-square-at-night",
+      "style": "xmas",
+      "medium": "photo",
+      "date": "2026-12-19",
+      "title": "Sofia Square at Night",
+      "prompt": "Sofiyska Square in Kyiv on a December night, a large decorated Christmas tree, the turquoise and gold bell tower of St Sophia's Cathedral behind it, people walking through light snow, a few market stalls with warm lights."
+    },
+    {
+      "id": "xmas-uzvar-and-mittens",
+      "style": "xmas",
+      "medium": "stilllife",
+      "date": "2026-12-20",
+      "title": "Uzvar and Mittens",
+      "prompt": "A glass mug of hot uzvar (dried-fruit compote) on a windowsill with frost patterns on the glass, hand-knitted wool mittens and a sweater with a Ukrainian pattern, dried apples and pears, a few walnuts, a pine cone, soft morning light."
+    },
+    {
+      "id": "xmas-the-longest-night",
+      "style": "xmas",
+      "medium": "cozy",
+      "date": "2026-12-21",
+      "title": "The Longest Night",
+      "prompt": "A village street on the longest night of the year, snow piled high, lantern light from cottage windows, a small group of carolers in sheepskin coats carrying a tall paper star on a pole, a dog barking at a gate, stars over the dark fields."
+    },
+    {
+      "id": "xmas-bakery-before-dawn",
+      "style": "xmas",
+      "medium": "lofi",
+      "date": "2026-12-22",
+      "title": "Bakery Before Dawn",
+      "prompt": "A small corner bakery just before dawn, the shop window full of braided Christmas breads, poppy-seed rolls and gingerbread, a baker sliding trays into an oven at the back, snow on the pavement outside, a delivery bicycle leaning on the wall."
+    },
+    {
+      "id": "xmas-fir-tree-market",
+      "style": "xmas",
+      "medium": "photo",
+      "date": "2026-12-23",
+      "title": "Fir Tree Market",
+      "prompt": "A street market selling Christmas trees in a snowy city courtyard, rows of netted fir trees leaning on wooden racks, a seller in a thick coat with a thermos, a customer carrying a tree home, apartment blocks with lit windows behind."
+    },
+    {
+      "id": "xmas-holy-supper",
+      "style": "xmas",
+      "medium": "stilllife",
+      "date": "2026-12-24",
+      "title": "Holy Supper",
+      "prompt": "The Ukrainian Holy Supper table on Christmas Eve: a white embroidered tablecloth with a little hay under it, kutia in a clay bowl, varenyky, holubtsi, fried fish, mushrooms, uzvar in a jug, a round braided kolach with a beeswax candle, a didukh wheat sheaf in the corner, the first evening star in the window."
+    },
+    {
+      "id": "xmas-carolers-in-the-village",
+      "style": "xmas",
+      "medium": "cozy",
+      "date": "2026-12-25",
+      "title": "Carolers in the Village",
+      "prompt": "Christmas morning in a snowy Ukrainian village: a group of carolers in embroidered shirts and sheepskin coats walking between houses with a big decorated star and a small vertep puppet box, children following, a family greeting them at a wooden gate, a church with blue domes on the hill."
+    },
+    {
+      "id": "xmas-christmas-star",
+      "style": "xmas",
+      "medium": "petrykivka",
+      "date": "2026-12-26",
+      "title": "Christmas Star",
+      "prompt": "A Petrykivka painting of a large ornamented Christmas star with wheat ears, kalyna berries, fir sprigs, doves and flowers spiralling around it, filling the whole sheet, on a warm cream paper ground."
+    },
+    {
+      "id": "xmas-wooden-church-in-winter",
+      "style": "xmas",
+      "medium": "photo",
+      "date": "2026-12-27",
+      "title": "Wooden Church in Winter",
+      "prompt": "An old Carpathian wooden church with shingled roofs and tiered domes in deep snow on a clear blue morning, a wooden bell tower beside it, a snowy graveyard fence, spruce trees heavy with snow, mountains behind."
+    },
+    {
+      "id": "xmas-tree-in-the-window",
+      "style": "xmas",
+      "medium": "lofi",
+      "date": "2026-12-28",
+      "title": "Tree in the Window",
+      "prompt": "A quiet apartment living room in the evening, a decorated Christmas tree with handmade ornaments and a string of warm lights reflected in the window, a sofa with a blanket and a book, presents underneath, a snowy city of lit windows outside."
+    },
+    {
+      "id": "xmas-tangerines-and-candles",
+      "style": "xmas",
+      "medium": "stilllife",
+      "date": "2026-12-29",
+      "title": "Tangerines and Candles",
+      "prompt": "Tangerines, some peeled, chocolates in coloured foil, walnuts, pine cones and two lit candles on an old wooden windowsill, a sprig of fir, a linen napkin, snow on the window frame outside, late afternoon winter light."
+    },
+    {
+      "id": "xmas-town-square-rink",
+      "style": "xmas",
+      "medium": "cozy",
+      "date": "2026-12-30",
+      "title": "Town Square Rink",
+      "prompt": "An ice rink in a small town square in the evening, families skating around a tall decorated Christmas tree, a carousel and a hot-drink stall with steam rising, old houses with snowy roofs and lit windows, a church tower."
+    },
+    {
+      "id": "xmas-malanka-night",
+      "style": "xmas",
+      "medium": "cozy",
+      "date": "2026-12-31",
+      "title": "Malanka Night",
+      "prompt": "Malanka on the evening of 31 December in a Bukovyna village: a lively procession of young people in bright handmade costumes and masks (a bear made of straw, a goat, soldiers with ribbons, a 'Malanka' in a flowered headdress) walking a snowy street lit by lanterns, villagers watching from gates."
+    },
+    {
+      "id": "xmas-first-morning-of-the-year",
+      "style": "xmas",
+      "medium": "photo",
+      "date": "2027-01-01",
+      "title": "First Morning of the Year",
+      "prompt": "The first morning of the new year in a snowy city park, low golden sunrise through bare trees, a few early walkers and a dog leaving footprints in fresh snow, frost on benches and lamp posts, the city skyline soft in the haze."
+    }
   ]
 }
