@@ -81,6 +81,24 @@
       <button class="key" id="again" data-t="done.again"></button>
       <button class="key" id="share" data-t="done.share"></button>
     </div>
+    <button class="textbtn pool-offer" id="poolOffer" data-t="pool.offer" hidden></button>
+  </section>
+
+  <section id="pool" class="sheet" hidden aria-labelledby="poolTitle">
+    <h2 id="poolTitle" data-t="pool.title"></h2>
+    <p data-t="pool.about"></p>
+    <label class="field">
+      <span data-t="pool.nickname"></span>
+      <input id="poolName" maxlength="32" autocomplete="nickname" enterkeyhint="done">
+    </label>
+    <label class="consent">
+      <input type="checkbox" id="poolConsent">
+      <span data-t="pool.consent"></span>
+    </label>
+    <button class="key primary wide" id="poolSend" data-t="pool.send" disabled></button>
+    <div class="row">
+      <button class="key" id="poolCancel" data-t="pool.cancel"></button>
+    </div>
   </section>
 
   <input type="file" id="file" accept="image/*" hidden>

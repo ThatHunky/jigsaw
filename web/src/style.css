@@ -332,7 +332,7 @@ button:focus-visible { outline: 2px solid var(--lamp); outline-offset: 3px; }
 }
 
 /* ---- results ---- */
-#card {
+#card, .sheet {
   position: fixed;
   left: 50%;
   bottom: calc(var(--safe-bottom) + 16px);
@@ -345,11 +345,29 @@ button:focus-visible { outline: 2px solid var(--lamp); outline-offset: 3px; }
   animation: cardIn 0.55s cubic-bezier(0.2, 1.25, 0.35, 1);
 }
 @keyframes cardIn { from { transform: translate(-50%, 130%); } }
-#card h2 { margin: 0 0 6px; font-family: var(--display); font-weight: 800; font-size: 28px; letter-spacing: -0.02em; line-height: 1.1; }
-#card p { margin: 0 0 4px; color: var(--mist); font-size: 16px; line-height: 1.45; }
+#card h2, .sheet h2 { margin: 0 0 6px; font-family: var(--display); font-weight: 800; font-size: 28px; letter-spacing: -0.02em; line-height: 1.1; }
+#card p, .sheet p { margin: 0 0 4px; color: var(--mist); font-size: 16px; line-height: 1.45; }
 #card #doneExtra { color: var(--lamp); font-weight: 600; }
-#card .primary { margin-top: 16px; }
-#card .row { margin-top: 10px; }
+#card .primary, .sheet .primary { margin-top: 16px; }
+#card .row, .sheet .row { margin-top: 10px; }
+
+#card .pool-offer { display: block; margin: 14px auto 0; font-size: 15px; }
+.sheet h2 { font-size: 24px; }
+.sheet .field { display: grid; gap: 6px; margin-top: 14px; font-size: 14px; color: var(--mist); font-weight: 600; }
+.sheet input:not([type]) {
+  font: inherit;
+  font-size: 16px; /* no zoom-on-focus on iOS */
+  color: var(--chalk);
+  background: var(--dusk-edge);
+  border: 0;
+  border-radius: 12px;
+  padding: 12px 14px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.sheet input:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
+.sheet .consent { display: flex; gap: 12px; align-items: flex-start; margin-top: 14px; font-size: 14px; line-height: 1.45; color: var(--chalk); cursor: pointer; }
+.sheet .consent input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--lamp); }
 
 #debug {
   position: fixed;

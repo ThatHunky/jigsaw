@@ -275,6 +275,7 @@ async function main() {
     $('menu').hidden = false;
     $('hud').hidden = true;
     $('card').hidden = true;
+    $('pool').hidden = true;
     $('combo').hidden = true;
     hideTip();
     renderChips();
@@ -311,6 +312,7 @@ async function main() {
     mode = 'play';
     $('menu').hidden = true;
     $('card').hidden = true;
+    $('pool').hidden = true;
     $('hud').hidden = false;
     applyInsets(0);
   }
@@ -548,8 +550,62 @@ async function main() {
       $('again').textContent = t('done.again');
       $('share').hidden = false;
     }
+    $('poolOffer').hidden = playPic?.key !== 'photo';
     $('card').hidden = false;
     requestCapture(r);
+  }
+
+  // ---- public pool: the player's own photo, sent for review on request ----
+  function openPool() {
+    $<HTMLInputElement>('poolConsent').checked = false;
+    $<HTMLButtonElement>('poolSend').disabled = true;
+    $('card').hidden = true;
+    $('pool').hidden = false;
+  }
+  function closePool() {
+    $('pool').hidden = true;
+    $('card').hidden = false;
+  }
+  /** Centre 4:3 crop, at most 2048 wide, re-encoded through a canvas (drops EXIF/GPS). */
+  function poolImage(bmp: ImageBitmap): Promise<Blob> | null {
+    let { width: w, height: h } = bmp;
+    let sx = 0, sy = 0;
+    if (w * 3 > h * 4) { sx = (w - (h * 4) / 3) / 2; w = (h * 4) / 3; } else { sy = (h - (w * 3) / 4) / 2; h = (w * 3) / 4; }
+    if (w < 800) return null;
+    const k = Math.min(1, 2048 / w);
+    const c = document.createElement('canvas');
+    c.width = Math.round(w * k);
+    c.height = Math.round((c.width * 3) / 4);
+    c.getContext('2d')!.drawImage(bmp, sx, sy, w, h, 0, 0, c.width, c.height);
+    return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('encode failed'))), 'image/jpeg', 0.9));
+  }
+  async function sendToPool() {
+    if (!playPic || playPic.key !== 'photo' || !$<HTMLInputElement>('poolConsent').checked) return;
+    const send = $<HTMLButtonElement>('poolSend');
+    send.disabled = true;
+    let msg: Key = 'pool.failed';
+    try {
+      const img = poolImage(playPic.bitmap);
+      if (!img) msg = 'pool.tooSmall';
+      else {
+        const fd = new FormData();
+        fd.set('image', await img, 'photo.jpg');
+        fd.set('consent', 'yes');
+        const name = $<HTMLInputElement>('poolName').value.trim();
+        if (name) fd.set('nickname', name);
+        const res = await fetch('/api/submit', { method: 'POST', body: fd });
+        msg = res.status === 202 ? 'pool.sent'
+          : res.status === 409 ? 'pool.duplicate'
+          : res.status === 422 ? 'pool.tooSmall'
+          : res.status === 429 ? 'pool.limited'
+          : 'pool.failed';
+      }
+    } catch (e) {
+      console.error(e);
+    }
+    if (msg === 'pool.sent' || msg === 'pool.duplicate') $('poolOffer').hidden = true;
+    closePool();
+    banner(t(msg));
   }
 
   // ---- share picture: the finished board, cropped straight off the canvas ----
@@ -734,6 +790,12 @@ async function main() {
     else if (playPic) startDirect('free', playPic, playPieces);
   });
   on('share', () => void share());
+  on('poolOffer', openPool);
+  on('poolCancel', closePool);
+  on('poolSend', () => void sendToPool());
+  $<HTMLInputElement>('poolConsent').addEventListener('change', (e) => {
+    $<HTMLButtonElement>('poolSend').disabled = !(e.target as HTMLInputElement).checked;
+  });
   // Telegram login: offered only when the server has it configured.
   function renderSync(available: boolean) {
     const box = $('sync');
