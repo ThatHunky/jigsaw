@@ -33,6 +33,25 @@ const en = {
   'done.again': 'Play again',
   'done.share': 'Share',
   'done.shareText': 'Solved a {n}-piece jigsaw in {time} with a ×{combo} combo.',
+  'menu.daily': 'Daily puzzle #{num}',
+  'menu.dailySub': '{np}. A new one every day.',
+  'menu.dailyContinue': 'Continue: {placed} of {total}',
+  'menu.dailyDone': 'Solved today in {time}',
+  'menu.dailyAgain': 'New one tomorrow. Tap to replay.',
+  'menu.streak': 'Streak: {nd}',
+  'done.daily': 'Daily puzzle #{num}. {np}. Best combo ×{combo}.',
+  'done.streak': 'Streak: {nd}. Next puzzle tomorrow.',
+  'done.menu': 'Menu',
+  'done.dailyShareText': 'Daily jigsaw #{num} solved in {time}. Combo ×{combo}. Streak: {nd}.',
+  'share.stats': '{np}. Combo ×{combo}.',
+  'banner.imageCopied': 'Picture and text copied',
+  'sync.prompt': 'Keep your progress on every device.',
+  'sync.login': 'Log in with Telegram',
+  'sync.as': 'Synced as {name}.',
+  'sync.logout': 'Log out',
+  'sync.confirmLogout': 'Log out on this device? Your progress stays here.',
+  'sync.ok': 'Logged in. Progress now syncs.',
+  'sync.failed': 'Telegram login did not finish. Try again.',
   'praise.3': 'Nice',
   'praise.5': 'Great',
   'praise.7': 'On fire',
@@ -72,6 +91,25 @@ const uk: Record<keyof typeof en, string> = {
   'done.again': 'Ще раз',
   'done.share': 'Поділитися',
   'done.shareText': 'Пазл на {np} зібрано за {time}, комбо ×{combo}.',
+  'menu.daily': 'Пазл дня #{num}',
+  'menu.dailySub': '{np}. Щодня новий.',
+  'menu.dailyContinue': 'Продовжити: {placed} з {total}',
+  'menu.dailyDone': 'Сьогодні зібрано за {time}',
+  'menu.dailyAgain': 'Новий буде завтра. Натисніть, щоб зіграти ще.',
+  'menu.streak': 'Серія: {nd}',
+  'done.daily': 'Пазл дня #{num}. {np}. Найкраще комбо ×{combo}.',
+  'done.streak': 'Серія: {nd}. Наступний пазл завтра.',
+  'done.menu': 'Меню',
+  'done.dailyShareText': 'Пазл дня #{num} зібрано за {time}. Комбо ×{combo}. Серія: {nd}.',
+  'share.stats': '{np}. Комбо ×{combo}.',
+  'banner.imageCopied': 'Картинку й текст скопійовано',
+  'sync.prompt': 'Зберігайте прогрес на всіх пристроях.',
+  'sync.login': 'Увійти через Telegram',
+  'sync.as': 'Синхронізовано: {name}.',
+  'sync.logout': 'Вийти',
+  'sync.confirmLogout': 'Вийти на цьому пристрої? Прогрес залишиться тут.',
+  'sync.ok': 'Ви увійшли. Прогрес синхронізується.',
+  'sync.failed': 'Вхід через Telegram не завершився. Спробуйте ще раз.',
   'praise.3': 'Гарно',
   'praise.5': 'Чудово',
   'praise.7': 'Вогонь',
@@ -106,16 +144,27 @@ export function getLang() {
   return lang;
 }
 
-/** "24 pieces" / "24 шматки", with Ukrainian number agreement. */
+/** Ukrainian number agreement: [1, 2-4, 5+] forms. */
+function ukForm(n: number, forms: [string, string, string]) {
+  const d = n % 10, h = n % 100;
+  return d === 1 && h !== 11 ? forms[0] : d >= 2 && d <= 4 && (h < 12 || h > 14) ? forms[1] : forms[2];
+}
+
+/** "24 pieces" / "24 шматки". */
 export function pieces(n: number) {
   if (lang === 'en') return `${n} ${n === 1 ? 'piece' : 'pieces'}`;
-  const d = n % 10, h = n % 100;
-  const word = d === 1 && h !== 11 ? 'шматок' : d >= 2 && d <= 4 && (h < 12 || h > 14) ? 'шматки' : 'шматків';
-  return `${n} ${word}`;
+  return `${n} ${ukForm(n, ['шматок', 'шматки', 'шматків'])}`;
+}
+
+/** "3 days" / "3 дні". */
+export function days(n: number) {
+  if (lang === 'en') return `${n} ${n === 1 ? 'day' : 'days'}`;
+  return `${n} ${ukForm(n, ['день', 'дні', 'днів'])}`;
 }
 
 export function t(key: Key, vars: Record<string, string | number> = {}) {
   const v: Record<string, string | number> = { ...vars };
   if (typeof v.n === 'number' && v.np === undefined) v.np = pieces(v.n);
+  if (typeof v.d === 'number' && v.nd === undefined) v.nd = days(v.d);
   return dicts[lang][key].replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ''));
 }

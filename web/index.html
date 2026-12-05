@@ -26,11 +26,18 @@
     </header>
 
     <div class="menu-bottom">
+      <button class="key wide daily" id="daily">
+        <span class="d-text"><b id="dailyTitle"></b><span id="dailySub"></span></span>
+        <span class="streak" id="dailyStreak" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.6 3.2 3.6 5.2 4.9 8.3 1.6 3.9-.6 9-4.9 9.7-4.6.7-7.7-3.4-6.6-7.8.5-2 1.9-3.3 2.7-4.3.2 1.6.9 2.8 2 3.3-.7-3.1.4-6.8 1.9-9.2z"/></svg>
+          <b id="streakN">0</b>
+        </span>
+      </button>
       <p class="prompt">
         <span data-t="menu.start"></span>
         <button class="textbtn" id="startNow" data-t="menu.startNow"></button>
       </p>
-      <button class="key primary wide" id="resume" hidden></button>
+      <button class="key wide" id="resume" hidden></button>
       <div class="sizes">
         <span class="label" id="sizesLabel" data-t="menu.pieces"></span>
         <div class="chips" id="chips" role="radiogroup" aria-labelledby="sizesLabel"></div>
@@ -39,6 +46,10 @@
         <button class="key" id="newPic" data-t="menu.newPicture"></button>
         <button class="key" id="photo" data-t="menu.myPhoto"></button>
       </div>
+      <p class="sync" id="sync" hidden>
+        <span id="syncText"></span>
+        <button class="textbtn" id="syncBtn"></button>
+      </p>
     </div>
   </section>
 

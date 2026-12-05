@@ -351,6 +351,26 @@ impl Game {
         out
     }
 
+    /// Screen box [x0, y0, x1, y1] in CSS px around every piece as posed now
+    /// (the share picture crops the canvas to it).
+    pub fn pieces_rect(&self) -> Vec<f32> {
+        let Some(s) = &self.sim else { return Vec::new() };
+        let (hx, hy) = (s.cuts.cw * 0.5, s.cuts.ch * 0.5);
+        let mut lo = Vec2::splat(f32::MAX);
+        let mut hi = Vec2::splat(f32::MIN);
+        for i in 0..s.total() {
+            let (pos, q) = s.piece_pose(i);
+            for (x, y) in [(-hx, -hy), (hx, -hy), (-hx, hy), (hx, hy)] {
+                for z in [0.0, geom::THICKNESS] {
+                    let p = self.cam.project(pos + q * Vec3::new(x, y, z)) / self.dpr;
+                    lo = lo.min(p);
+                    hi = hi.max(p);
+                }
+            }
+        }
+        vec![lo.x, lo.y, hi.x, hi.y]
+    }
+
     /// Debug/test hook: [current x, y, home x, y] of piece `i` in CSS pixels.
     pub fn debug_piece(&self, i: usize) -> Vec<f32> {
         let Some(s) = &self.sim else { return Vec::new() };

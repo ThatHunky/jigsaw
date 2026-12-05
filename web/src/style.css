@@ -151,6 +151,35 @@ button:focus-visible { outline: 2px solid var(--lamp); outline-offset: 3px; }
 }
 .prompt .textbtn { margin-left: 6px; }
 
+/* Daily puzzle: the one lamp-lit key until today's is solved. */
+.key.daily {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  padding: 12px 14px 12px 20px;
+  border-radius: 18px;
+  font-size: 15px;
+}
+.key.daily .d-text { flex: 1; display: grid; gap: 3px; }
+.key.daily b { font-family: var(--display); font-weight: 700; font-size: 17px; letter-spacing: -0.01em; }
+.key.daily #dailySub { font-weight: 500; font-size: 14px; color: var(--mist); }
+.key.daily.primary #dailySub { color: #5c3d08; }
+.streak {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 40px;
+  padding: 0 12px 0 9px;
+  border-radius: 12px;
+  background: var(--dusk-edge);
+  color: var(--ember);
+}
+.key.daily.primary .streak { background: #2a1800; }
+.streak svg { width: 18px; height: 18px; fill: currentColor; stroke: none; }
+.streak b { font-family: var(--display); font-size: 16px; font-weight: 800; }
+
 .sizes { display: flex; align-items: center; gap: 12px; }
 .sizes .label { color: var(--mist); font-size: 14px; font-weight: 600; flex: none; }
 .chips {
@@ -178,6 +207,9 @@ button:focus-visible { outline: 2px solid var(--lamp); outline-offset: 3px; }
 }
 .chip[aria-checked="true"] { background: var(--chalk); color: var(--felt); --edge: #8f89b6; }
 .chip:disabled { opacity: 1; color: #5d5885; background: var(--dusk-edge); box-shadow: none; }
+
+.sync { margin: -2px 0 0; text-align: center; font-size: 14px; line-height: 1.4; color: var(--mist); text-wrap: balance; }
+.sync .textbtn { margin-left: 4px; font-size: 14px; }
 
 .row { display: flex; gap: 8px; }
 .row .key { flex: 1; }

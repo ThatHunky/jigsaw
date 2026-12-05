@@ -7,15 +7,20 @@ import { sfx, setSound, unlockAudio } from './feel/audio';
 import { placeholderScene } from './placeholder';
 import { detectLang, getLang, setLang, t, type Key } from './i18n';
 import {
-  SIZES, decodeState, encodeState, loadPhoto, loadProgress, persistStorage, savePhoto, saveProgress,
-  type Progress,
+  SIZES, decodeState, encodeState, loadPhoto, loadProgress, persistStorage, savePhoto, saveProgress, savedPlaced,
+  type Current, type Progress,
 } from './store';
+import { dailyPieces, dailySeed, dateKey, dayNumber, pruneDaily, streak } from './daily';
+import { composeShare } from './share';
+import { initSync, login, logout, push, type SyncUser } from './sync';
 
 // Event codes from core/src/sim.rs (`ev`).
 const EV = { PICKUP: 1, DROP: 2, SNAP: 3, IMPACT: 4, MAGNET: 5, EDGE: 6, COMPLETE: 7, PROGRESS: 8 } as const;
 const MENU_PIECES = 4;
 
 type Picture = { key: string; bitmap: ImageBitmap };
+/** free: menu ladder; daily: today's puzzle, first time; replay: today's puzzle again. */
+type Kind = 'free' | 'daily' | 'replay';
 type PackEntry = { id: string; files: { webp2048: string } };
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -72,6 +77,14 @@ async function main() {
 
   async function loadPicture(key: string): Promise<Picture | null> {
     try {
+      if (key.startsWith('daily:')) {
+        const day = key.slice(6);
+        const inner = pack.length
+          ? `pack:${pack[(dayNumber(day) - 1 + pack.length * 1000) % pack.length].id}`
+          : `scene:${dailySeed(day) % 100_000}`;
+        const p = await loadPicture(inner);
+        return p && { key, bitmap: p.bitmap };
+      }
       if (key.startsWith('scene:')) return { key, bitmap: await fitBitmap(placeholderScene(Number(key.slice(6)))) };
       if (key.startsWith('pack:')) {
         const e = pack.find((p) => p.id === key.slice(5));
@@ -103,7 +116,10 @@ async function main() {
   let playPic: Picture | null = null;
   let playSeed = 0;
   let playPieces = SIZES[progress.size];
+  let playKind: Kind = 'free';
+  let playDay = '';
   let starting = false;
+  let busy = false;
 
   const sizeNow = () => SIZES[Math.min(progress.size, progress.unlocked)];
 
@@ -125,24 +141,62 @@ async function main() {
   }).observe(canvas);
   fit();
 
-  // ---- saving ---------------------------------------------------------
+  // ---- saving + sync ----------------------------------------------------
+  // Local storage is the source of truth; when logged in with Telegram the
+  // document is also pushed (debounced) and the merged copy applied back.
+  let syncUser: SyncUser | null = null;
+  let pushTimer = 0;
+  function persist() {
+    saveProgress(progress);
+    if (!syncUser) return;
+    clearTimeout(pushTimer);
+    pushTimer = window.setTimeout(pushNow, 2500);
+  }
+  async function pushNow() {
+    clearTimeout(pushTimer);
+    if (!syncUser) return;
+    applyMerged(await push(progress));
+  }
+  function applyMerged(merged: Progress) {
+    if (merged === progress) return;
+    Object.assign(progress, merged);
+    saveProgress(progress); // local copy only: no push loop
+    setSound(progress.settings.sound);
+    setHaptics(progress.settings.haptics);
+    $('snd').setAttribute('aria-pressed', String(progress.settings.sound));
+    $('hap').setAttribute('aria-pressed', String(progress.settings.haptics));
+    if (progress.settings.lang && progress.settings.lang !== getLang()) setLang(progress.settings.lang);
+    if (mode === 'menu') {
+      renderChips();
+      renderResume();
+      renderDaily();
+    }
+  }
+
   function snapshot() {
     if (mode !== 'play' || !playPic || game.complete() || !game.started()) return;
-    progress.current = {
+    const run: Current = {
       pieces: playPieces,
       seed: playSeed,
       image: playPic.key,
       state: encodeState(new Float32Array(game.save_state())),
       elapsed: game.elapsed(),
     };
-    saveProgress(progress);
+    if (playKind === 'free') progress.current = run;
+    else if (playKind === 'daily') progress.dailyRun = run;
+    else return; // replays are not kept
+    persist();
   }
   let saveTimer = 0;
   const saveSoon = () => {
     clearTimeout(saveTimer);
     saveTimer = window.setTimeout(snapshot, 400);
   };
-  document.addEventListener('visibilitychange', () => { if (document.hidden) snapshot(); });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return;
+    snapshot();
+    void pushNow();
+  });
   addEventListener('pagehide', snapshot);
 
   // ---- menu -----------------------------------------------------------
@@ -164,7 +218,7 @@ async function main() {
       }
       b.addEventListener('click', () => {
         progress.size = i;
-        saveProgress(progress);
+        persist();
         click();
         renderChips();
       });
@@ -175,9 +229,28 @@ async function main() {
 
   function renderResume() {
     const r = $('resume');
-    const p = game.stash_progress();
-    r.hidden = !game.has_stash();
-    if (p.length) r.textContent = t('menu.resume', { placed: p[0], total: p[1] });
+    const p = progress.current && savedPlaced(progress.current);
+    r.hidden = !p;
+    if (p) r.textContent = t('menu.resume', { placed: p[0], total: p[1] });
+  }
+
+  function renderDaily() {
+    const day = dateKey();
+    if (progress.dailyRun && progress.dailyRun.image !== `daily:${day}`) progress.dailyRun = null; // yesterday's
+    const done = progress.daily[day];
+    const run = progress.dailyRun && savedPlaced(progress.dailyRun);
+    const s = streak(progress.daily, day);
+    const b = $('daily');
+    b.classList.toggle('primary', done === undefined);
+    $('dailyTitle').textContent = done === undefined ? t('menu.daily', { num: dayNumber(day) }) : t('menu.dailyDone', { time: fmt(done) });
+    $('dailySub').textContent =
+      done !== undefined ? t('menu.dailyAgain')
+      : run ? t('menu.dailyContinue', { placed: run[0], total: run[1] })
+      : t('menu.dailySub', { n: dailyPieces(day) });
+    const st = $('dailyStreak');
+    st.hidden = s === 0;
+    $('streakN').textContent = String(s);
+    st.setAttribute('aria-label', t('menu.streak', { d: s }));
   }
 
   function enterMenu() {
@@ -189,6 +262,7 @@ async function main() {
     hideTip();
     renderChips();
     renderResume();
+    renderDaily();
     applyInsets(0);
     game.load(menuPic.bitmap, MENU_PIECES, rand());
     game.preplace_all_but(Math.floor(Math.random() * MENU_PIECES));
@@ -199,16 +273,9 @@ async function main() {
   async function startFromPreview() {
     if (starting) return;
     starting = true;
-    game.drop_stash();
     progress.current = null;
-    playPic = menuPic;
-    playPieces = sizeNow();
-    playSeed = rand();
-    mode = 'play';
-    $('menu').hidden = true;
-    $('hud').hidden = false;
-    applyInsets(0);
-    game.load_from_preview(playPic.bitmap, playPieces, playSeed);
+    enterPlay('free', menuPic, sizeNow(), rand());
+    game.load_from_preview(menuPic.bitmap, playPieces, playSeed);
     game.burst();
     sfx.burst();
     haptic('merge');
@@ -217,30 +284,64 @@ async function main() {
     menuPic = (await loadPicture(nextPictureKey())) ?? menuPic;
   }
 
-  function startDirect(pic: Picture, pieces: number) {
+  function enterPlay(kind: Kind, pic: Picture, pieces: number, seed: number) {
+    playKind = kind;
     playPic = pic;
     playPieces = pieces;
-    playSeed = rand();
+    playSeed = seed;
+    shareFile = null;
     mode = 'play';
     $('menu').hidden = true;
     $('card').hidden = true;
     $('hud').hidden = false;
     applyInsets(0);
-    game.load(pic.bitmap, pieces, playSeed);
+  }
+
+  function startDirect(kind: Kind, pic: Picture, pieces: number, seed = rand()) {
+    enterPlay(kind, pic, pieces, seed);
+    game.load(pic.bitmap, pieces, seed);
     game.burst();
     sfx.burst();
     resetHud();
+    tutorialStart();
   }
 
-  function resume() {
-    if (!playPic) return;
-    mode = 'play';
-    $('menu').hidden = true;
-    $('hud').hidden = false;
-    applyInsets(0);
-    game.resume(playPic.bitmap);
+  /** Brings back a saved puzzle (free play or today's daily). */
+  async function restoreRun(run: Current, kind: Kind): Promise<boolean> {
+    const pic = await loadPicture(run.image);
+    const state = decodeState(run.state);
+    if (!pic || !state) return false;
+    enterPlay(kind, pic, run.pieces, run.seed);
+    game.load(pic.bitmap, run.pieces, run.seed);
+    if (!game.restore_state(state)) return false;
     applyInsets(1);
     resetHud();
+    return true;
+  }
+
+  async function resume() {
+    if (!progress.current || busy) return;
+    busy = true;
+    if (!(await restoreRun(progress.current, 'free'))) {
+      progress.current = null;
+      persist();
+      enterMenu();
+    }
+    busy = false;
+  }
+
+  async function playDaily() {
+    if (busy) return;
+    busy = true;
+    const day = dateKey();
+    playDay = day;
+    const run = progress.dailyRun;
+    if (!(run && run.image === `daily:${day}` && (await restoreRun(run, 'daily')))) {
+      progress.dailyRun = null;
+      const pic = await loadPicture(`daily:${day}`);
+      if (pic) startDirect(day in progress.daily ? 'replay' : 'daily', pic, dailyPieces(day), dailySeed(day));
+    }
+    busy = false;
   }
 
   let shownSec = -1;
@@ -289,7 +390,7 @@ async function main() {
     } else {
       return;
     }
-    saveProgress(progress);
+    persist();
   }
 
   // ---- feedback -------------------------------------------------------
@@ -375,7 +476,10 @@ async function main() {
   }
 
   // ---- results --------------------------------------------------------
-  type Result = { secs: number; combo: number; n: number; best: boolean; unlockedNow: number | null };
+  type Result = {
+    secs: number; combo: number; n: number; best: boolean; unlockedNow: number | null;
+    kind: Kind; day: string; streak: number;
+  };
   let last: Result | null = null;
 
   function recordWin(secs: number, combo: number): Result {
@@ -390,21 +494,113 @@ async function main() {
       progress.unlocked = idx + 1;
       unlockedNow = SIZES[idx + 1];
     }
-    progress.current = null;
-    saveProgress(progress);
-    return { secs, combo, n, best: best && prev !== undefined, unlockedNow };
+    if (playKind === 'free') progress.current = null;
+    if (playKind === 'daily') {
+      progress.dailyRun = null;
+      if (!(playDay in progress.daily)) progress.daily[playDay] = Math.round(secs * 10) / 10;
+      pruneDaily(progress.daily);
+    }
+    persist();
+    return {
+      secs, combo, n, best: best && prev !== undefined, unlockedNow,
+      kind: playKind, day: playDay, streak: streak(progress.daily, playDay),
+    };
   }
+
+  const isDaily = (r: Result) => r.kind !== 'free';
 
   function showCard(r: Result) {
     last = r;
     $('doneTitle').textContent = t('done.title', { time: fmt(r.secs) });
-    $('doneSummary').textContent = t('done.summary', { n: r.n, combo: r.combo });
     const extra = $('doneExtra');
-    extra.hidden = !(r.best || r.unlockedNow);
-    extra.textContent = r.unlockedNow ? t('done.unlocked', { n: r.unlockedNow }) : r.best ? t('done.best') : '';
-    const nextIdx = Math.min(SIZES.indexOf(playPieces) + 1, progress.unlocked);
-    $('next').textContent = t('done.next', { n: SIZES[Math.max(0, nextIdx)] });
+    if (isDaily(r)) {
+      $('doneSummary').textContent = t('done.daily', { num: dayNumber(r.day), n: r.n, combo: r.combo });
+      extra.hidden = false;
+      extra.textContent = t('done.streak', { d: r.streak });
+      // Daily: sharing is the next step; the menu is the way out.
+      $('next').textContent = t('done.share');
+      $('again').textContent = t('done.menu');
+      $('share').hidden = true;
+    } else {
+      $('doneSummary').textContent = t('done.summary', { n: r.n, combo: r.combo });
+      extra.hidden = !(r.best || r.unlockedNow);
+      extra.textContent = r.unlockedNow ? t('done.unlocked', { n: r.unlockedNow }) : r.best ? t('done.best') : '';
+      const nextIdx = Math.min(SIZES.indexOf(playPieces) + 1, progress.unlocked);
+      $('next').textContent = t('done.next', { n: SIZES[Math.max(0, nextIdx)] });
+      $('again').textContent = t('done.again');
+      $('share').hidden = false;
+    }
     $('card').hidden = false;
+    requestCapture(r);
+  }
+
+  // ---- share picture: the finished board, cropped straight off the canvas ----
+  let shareFile: File | null = null;
+  let captureFor: Result | null = null;
+  function requestCapture(r: Result) {
+    shareFile = null;
+    captureFor = r;
+  }
+  /** Runs right after a frame is drawn, while the WebGL buffer still holds it. */
+  function captureNow() {
+    const r = captureFor;
+    captureFor = null;
+    if (!r) return;
+    const box = game.pieces_rect();
+    if (box.length < 4) return;
+    const k = canvas.width / canvas.clientWidth;
+    const pad = (box[2] - box[0]) * 0.06;
+    const x0 = Math.max(0, (box[0] - pad) * k), y0 = Math.max(0, (box[1] - pad) * k);
+    const x1 = Math.min(canvas.width, (box[2] + pad) * k), y1 = Math.min(canvas.height, (box[3] + pad * 1.6) * k);
+    if (x1 - x0 < 8 || y1 - y0 < 8) return;
+    void createImageBitmap(canvas, x0, y0, x1 - x0, y1 - y0)
+      .then((bmp) => composeShare(bmp, {
+        heading: isDaily(r) ? t('menu.daily', { num: dayNumber(r.day) }) : t('title'),
+        time: fmt(r.secs),
+        stats: t('share.stats', { n: r.n, combo: r.combo }),
+        extra: isDaily(r) ? t('menu.streak', { d: r.streak }) + '.' : undefined,
+        footer: location.host,
+      }))
+      .then((blob) => {
+        if (last === r) shareFile = new File([blob], `jigsaw-${isDaily(r) ? dayNumber(r.day) : r.n}.jpg`, { type: 'image/jpeg' });
+      })
+      .catch((e) => console.error(e));
+  }
+
+  function shareText(r: Result) {
+    return isDaily(r)
+      ? t('done.dailyShareText', { num: dayNumber(r.day), time: fmt(r.secs), combo: r.combo, d: r.streak })
+      : t('done.shareText', { n: r.n, time: fmt(r.secs), combo: r.combo });
+  }
+
+  async function share() {
+    if (!last) return;
+    const text = `${shareText(last)}\n${location.origin}`;
+    const file = shareFile;
+    try {
+      if (file && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], text });
+      } else if (navigator.share) {
+        await navigator.share({ text });
+      } else if (file && 'ClipboardItem' in window) {
+        await navigator.clipboard.write([new ClipboardItem({
+          'image/png': toPng(file),
+          'text/plain': new Blob([text], { type: 'text/plain' }),
+        })]).catch(() => navigator.clipboard.writeText(text));
+        banner(t('banner.imageCopied'));
+      } else {
+        await navigator.clipboard.writeText(text);
+        banner(t('banner.copied'));
+      }
+    } catch { /* share sheet dismissed */ }
+  }
+
+  /** Clipboards only take PNG. */
+  async function toPng(file: Blob): Promise<Blob> {
+    const bmp = await createImageBitmap(file);
+    const c = new OffscreenCanvas(bmp.width, bmp.height);
+    c.getContext('2d')!.drawImage(bmp, 0, 0);
+    return c.convertToBlob({ type: 'image/png' });
   }
 
   // ---- input ----------------------------------------------------------
@@ -454,7 +650,7 @@ async function main() {
       progress.settings[key] = !progress.settings[key];
       apply(progress.settings[key]);
       sync();
-      saveProgress(progress);
+      persist();
       click();
     });
   };
@@ -465,10 +661,12 @@ async function main() {
   on('lang', () => {
     const next = getLang() === 'en' ? 'uk' : 'en';
     progress.settings.lang = next;
-    saveProgress(progress);
+    persist();
     setLang(next);
     renderChips();
     renderResume();
+    renderDaily();
+    renderSync(syncAvailable);
     applyInsets(1);
   });
   on('startNow', () => { game.solve_one(); drain(); });
@@ -485,60 +683,74 @@ async function main() {
     if (!f) return;
     try {
       const raw = await createImageBitmap(f);
-      menuPic = { key: 'photo', bitmap: await fitBitmap(raw) };
+      const bitmap = await fitBitmap(raw);
       raw.close();
-      void savePhoto(f).catch(() => {});
+      menuPic = { key: 'photo', bitmap };
+      // Keep the downscaled picture, not a 10 MB camera original.
+      const c = new OffscreenCanvas(bitmap.width, bitmap.height);
+      c.getContext('2d')!.drawImage(bitmap, 0, 0);
+      void c.convertToBlob({ type: 'image/jpeg', quality: 0.9 }).then(savePhoto).catch(() => {});
       enterMenu();
     } catch (err) {
       banner(t('banner.photoFailed'));
       console.error(err);
     }
   });
+  on('daily', () => void playDaily());
   on('menuBtn', () => {
     snapshot();
-    game.stash();
     enterMenu();
   });
   on('next', () => {
+    if (last && isDaily(last)) return void share();
     progress.size = Math.min(SIZES.indexOf(playPieces) + 1, progress.unlocked);
-    saveProgress(progress);
+    persist();
     enterMenu();
   });
-  on('again', () => { if (playPic) startDirect(playPic, playPieces); });
-  on('share', async () => {
-    if (!last) return;
-    const text = t('done.shareText', { n: last.n, time: fmt(last.secs), combo: last.combo });
-    try {
-      if (navigator.share) await navigator.share({ text, url: location.origin });
-      else {
-        await navigator.clipboard.writeText(`${text}\n${location.origin}`);
-        banner(t('banner.copied'));
-      }
-    } catch { /* share sheet dismissed */ }
+  on('again', () => {
+    if (last && isDaily(last)) enterMenu();
+    else if (playPic) startDirect('free', playPic, playPieces);
+  });
+  on('share', () => void share());
+  // Telegram login: offered only when the server has it configured.
+  function renderSync(available: boolean) {
+    const box = $('sync');
+    box.hidden = !available && !syncUser;
+    $('syncText').textContent = syncUser ? t('sync.as', { name: syncUser.name }) : t('sync.prompt');
+    $('syncBtn').textContent = syncUser ? t('sync.logout') : t('sync.login');
+  }
+  let syncAvailable = false;
+  on('syncBtn', async () => {
+    if (syncUser) {
+      if (!confirm(t('sync.confirmLogout'))) return;
+      await logout();
+      syncUser = null;
+      renderSync(syncAvailable);
+      return;
+    }
+    snapshot();
+    saveProgress(progress);
+    void login();
+  });
+  void initSync().then(async ({ user, available, loginResult }) => {
+    syncUser = user;
+    syncAvailable = available;
+    renderSync(available);
+    if (loginResult === 'ok' && user) banner(t('sync.ok'));
+    else if (loginResult === 'failed' || loginResult === 'expired') banner(t('sync.failed'));
+    if (user) applyMerged(await push(progress));
   });
 
-  // ---- boot: restore a saved puzzle (parked behind the menu) ----------
-  const saved = progress.current;
-  if (saved) {
-    const pic = await loadPicture(saved.image);
-    const state = decodeState(saved.state);
-    if (pic && state) {
-      game.load(pic.bitmap, saved.pieces, saved.seed);
-      if (game.restore_state(state)) {
-        playPic = pic;
-        playSeed = saved.seed;
-        playPieces = saved.pieces;
-        game.stash();
-      }
-    }
-  }
+  // A day can roll over while the menu sits open.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && mode === 'menu') renderDaily(); });
+
   enterMenu();
 
   // ---- loop -----------------------------------------------------------
   const debug = new URLSearchParams(location.search).has('debug');
   const dbg = $('debug');
   dbg.hidden = !debug;
-  if (debug) Object.assign(window, { __game: game, __progress: progress });
+  if (debug) Object.assign(window, { __game: game, __progress: progress, __share: () => shareFile });
   let lastT = performance.now();
   let frames = 0, acc = 0, worst = 0;
   let slowAvg = 16, slowFor = 0;
@@ -562,6 +774,7 @@ async function main() {
     }
     const t0 = performance.now();
     game.frame(dt);
+    if (captureFor) captureNow();
     drain();
 
     if (mode === 'play') {

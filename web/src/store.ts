@@ -4,7 +4,8 @@
 export type Current = {
   pieces: number;
   seed: number;
-  /** "scene:<n>" for a generated picture, "pack:<id>" for a pack picture, "photo" for the player's own. */
+  /** "scene:<n>" generated picture, "pack:<id>" pack picture, "daily:<YYYY-MM-DD>" that day's
+   *  daily puzzle, "photo" the player's own. */
   image: string;
   /** Float32 engine snapshot, base64. */
   state: string;
@@ -25,6 +26,11 @@ export type Progress = {
   /** Tutorial tips already shown (0 = none). */
   tutorial: number;
   current: Current | null;
+  /** Daily puzzles solved: local date "YYYY-MM-DD" -> seconds. The streak is derived from it,
+   *  so two devices merge by union (lower time wins). */
+  daily: Record<string, number>;
+  /** Today's daily puzzle in progress (kept apart from `current`). */
+  dailyRun: Current | null;
 };
 
 export const SIZES = [24, 35, 48, 70, 100, 150, 216];
@@ -45,6 +51,8 @@ function fresh(): Progress {
     settings: { sound: old.sound ?? true, haptics: old.haptics ?? true },
     tutorial: 0,
     current: null,
+    daily: {},
+    dailyRun: null,
   };
 }
 
@@ -65,6 +73,16 @@ export function saveProgress(p: Progress) {
   } catch {
     /* storage full or blocked: progress stays in memory */
   }
+}
+
+/** Pieces already on the board in a saved snapshot ([1, n, elapsed, combo, group per piece...]). */
+export function savedPlaced(c: Current): [number, number] | null {
+  const s = decodeState(c.state);
+  if (!s || s.length < 4) return null;
+  const n = s[1];
+  let placed = 0;
+  for (let i = 0; i < n; i++) if (s[4 + i] === 0) placed++;
+  return [placed, n];
 }
 
 export function encodeState(f: Float32Array): string {
@@ -95,6 +113,7 @@ function db(): Promise<IDBDatabase> {
   });
 }
 
+/** Stores the already-downscaled picture (JPEG), not the camera original. */
 export async function savePhoto(blob: Blob) {
   const d = await db();
   await new Promise<void>((res, rej) => {

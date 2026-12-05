@@ -13,6 +13,8 @@ const page = await browser.newPage({ viewport: { width: 390, height: 844 }, devi
 const errors = [];
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(`${m.type()}: ${m.text()}`); });
 page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+// No sync server in local preview: answer /api as "login not configured".
+await page.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"user":null,"login":{}}' }));
 await page.goto(url);
 await page.waitForFunction(() => window.__game && window.__game.total() > 0, null, { timeout: 15000 });
 await page.waitForTimeout(1200);
