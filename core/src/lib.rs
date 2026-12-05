@@ -31,6 +31,9 @@ pub struct Game {
     dpr: f32,
     poses: Vec<f32>,
     parts: Vec<f32>,
+    /// A puzzle parked while the menu is open.
+    stash: Option<Sim>,
+    insets_css: (f32, f32),
 }
 
 #[wasm_bindgen]
@@ -61,6 +64,8 @@ impl Game {
             dpr: 1.0,
             poses: Vec::new(),
             parts: Vec::new(),
+            stash: None,
+            insets_css: (0.0, 0.0),
         })
     }
 
@@ -71,13 +76,27 @@ impl Game {
 
     /// Cut `img` into about `pieces` pieces. Same seed, same cuts and scatter.
     pub fn load(&mut self, img: &ImageBitmap, pieces: u32, seed: u32) -> Result<(), JsValue> {
+        let sim = self.make_sim(img, pieces, seed);
+        self.install(sim, img, false)
+    }
+
+    /// Like `load`, but the new board takes over the old board's spot on
+    /// screen (menu preview -> real puzzle); the camera then glides to fit.
+    pub fn load_from_preview(&mut self, img: &ImageBitmap, pieces: u32, seed: u32) -> Result<(), JsValue> {
+        let sim = self.make_sim(img, pieces, seed);
+        self.install(sim, img, true)
+    }
+
+    fn make_sim(&self, img: &ImageBitmap, pieces: u32, seed: u32) -> Sim {
         let (iw, ih) = (img.width() as f32, img.height() as f32);
         let aspect = iw / ih;
         let cols = ((pieces as f32 * aspect).sqrt().round() as usize).max(2);
         let rows = ((pieces as f32 / cols as f32).round() as usize).max(2);
         let ch = (ih / rows as f32) / (iw / cols as f32);
-        let sim = Sim::new(cols, rows, ch, seed as u64, self.cam.aspect());
+        Sim::new(cols, rows, ch, seed as u64, self.cam.aspect())
+    }
 
+    fn install(&mut self, sim: Sim, img: &ImageBitmap, keep_view: bool) -> Result<(), JsValue> {
         let mut verts = Vec::new();
         let mut idx = Vec::new();
         let mut ec = earcut::Earcut::new();
@@ -87,20 +106,109 @@ impl Game {
         }
         self.r.set_mesh(&verts, &idx, sim.total(), board, sim.bmin, sim.bmax);
         self.r.set_image(img)?;
-        self.cam.fit(sim.bmin, sim.bmax);
+        match (&self.sim, keep_view) {
+            (Some(old), true) => {
+                let scale = sim.w / old.w;
+                self.cam.rescale_view(Vec2::new(old.w, old.h) * 0.5, board * 0.5, scale);
+                self.cam.fit_animated(sim.bmin, sim.bmax);
+            }
+            _ => self.cam.fit(sim.bmin, sim.bmax),
+        }
         self.mode = Mode::Idle;
         self.ptrs.clear();
         self.sim = Some(sim);
         Ok(())
     }
 
-    /// Canvas size in CSS pixels plus the device pixel ratio in use.
+    /// Screen space (CSS px) covered by menus at the top and bottom.
+    /// `refit`: 0 = keep the view, 1 = reframe now, 2 = glide to the new frame.
+    pub fn set_insets(&mut self, top: f32, bottom: f32, refit: u8) {
+        self.insets_css = (top, bottom);
+        self.cam.inset_top = top * self.dpr;
+        self.cam.inset_bottom = bottom * self.dpr;
+        if let Some(s) = &self.sim {
+            match refit {
+                1 => self.cam.fit(s.bmin, s.bmax),
+                2 => self.cam.fit_animated(s.bmin, s.bmax),
+                _ => {}
+            }
+        }
+    }
+
+    /// Menu preview: all pieces but `keep` start on the board, and finishing
+    /// it is quiet (no confetti), since the real puzzle follows at once.
+    pub fn preplace_all_but(&mut self, keep: u32) {
+        if let Some(s) = &mut self.sim {
+            s.preplace_all_but(keep as usize);
+            s.celebrate = false;
+        }
+    }
+
+    /// Pieces start as the assembled picture and fly out to the table.
+    pub fn burst(&mut self) {
+        if let Some(s) = &mut self.sim {
+            s.burst();
+        }
+    }
+
+    /// Sends one loose piece home (tap-to-start, keyboard start).
+    pub fn solve_one(&mut self) -> bool {
+        self.sim.as_mut().is_some_and(|s| s.solve_one())
+    }
+
+    /// Parks the current puzzle (menu opens over it).
+    pub fn stash(&mut self) {
+        if let Some(s) = self.sim.take() {
+            if !s.complete {
+                self.stash = Some(s);
+            }
+        }
+    }
+
+    pub fn has_stash(&self) -> bool {
+        self.stash.is_some()
+    }
+
+    pub fn stash_progress(&self) -> Vec<u32> {
+        self.stash.as_ref().map_or(Vec::new(), |s| vec![s.placed() as u32, s.total() as u32])
+    }
+
+    pub fn drop_stash(&mut self) {
+        self.stash = None;
+    }
+
+    /// Brings the parked puzzle back. `img` is the picture it was cut from.
+    pub fn resume(&mut self, img: &ImageBitmap) -> Result<bool, JsValue> {
+        let Some(mut s) = self.stash.take() else { return Ok(false) };
+        s.events.clear();
+        let (bmin, bmax) = (s.bmin, s.bmax);
+        self.install(s, img, false)?;
+        self.cam.fit(bmin, bmax);
+        Ok(true)
+    }
+
+    /// Snapshot of the current puzzle for local saves.
+    pub fn save_state(&self) -> Vec<f32> {
+        self.sim.as_ref().map_or(Vec::new(), |s| s.save_state())
+    }
+
+    /// Restores a snapshot onto a freshly loaded puzzle of the same size/seed.
+    pub fn restore_state(&mut self, data: &[f32]) -> bool {
+        self.sim.as_mut().is_some_and(|s| s.restore_state(data))
+    }
+
+    pub fn started(&self) -> bool {
+        self.sim.as_ref().is_some_and(|s| s.started)
+    }
+
     /// Only an orientation flip reframes the camera; small changes (mobile URL
     /// bar, resolution steps) keep the player's zoom and pan.
     pub fn resize(&mut self, css_w: f32, css_h: f32, dpr: f32) {
         let was_portrait = self.cam.aspect() < 1.0;
         self.dpr = dpr;
         self.cam.resize(css_w * dpr, css_h * dpr);
+        self.cam.inset_top = self.insets_css.0 * dpr;
+        self.cam.inset_bottom = self.insets_css.1 * dpr;
         if let Some(s) = &self.sim {
             if was_portrait != (self.cam.aspect() < 1.0) {
                 self.cam.fit(s.bmin, s.bmax);

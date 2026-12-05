@@ -4,3 +4,4 @@ dist/
 web/src/wasm/
 *.log
 .specstory/
+.env

@@ -107,18 +107,18 @@ out vec4 o;
 void main() {
   vec2 b = vW.xy;
   float d = length(b - uCenter) / uRadius;
-  vec3 felt = mix(vec3(0.050, 0.066, 0.096), vec3(0.010, 0.013, 0.022), smoothstep(0.15, 1.5, d));
+  vec3 felt = mix(vec3(0.030, 0.022, 0.080), vec3(0.0045, 0.0038, 0.012), smoothstep(0.15, 1.5, d));
   float edge = min(min(b.x, uBoard.x - b.x), min(b.y, uBoard.y - b.y));
   float aa = fwidth(edge);
   float inside = smoothstep(-aa, aa, edge);
   vec2 uv = vec2(b.x / uBoard.x, 1.0 - b.y / uBoard.y);
   vec3 g = texture(uImg, clamp(uv, 0.0, 1.0)).rgb;
   float lum = dot(g, vec3(0.3, 0.59, 0.11));
-  vec3 board = mix(vec3(0.016, 0.02, 0.03), mix(vec3(lum), g, 0.35) * 0.55, uGhost);
+  vec3 board = mix(vec3(0.010, 0.008, 0.024), mix(vec3(lum), g, 0.35) * 0.55, uGhost);
   board *= mix(0.55, 1.0, smoothstep(0.0, 0.25, edge));
   vec3 col = mix(felt, board, inside);
   float rim = 1.0 - smoothstep(0.0, aa * 2.0 + 0.012, abs(edge));
-  col += vec3(0.30, 0.38, 0.55) * rim * 0.35;
+  col += vec3(0.42, 0.34, 0.75) * rim * 0.35;
   float sh = shadowAt(vL, 0.0008);
   col *= 0.30 + 0.70 * sh;
   o = vec4(pow(col, vec3(1.0 / 2.2)), 1.0);
@@ -384,7 +384,7 @@ impl Renderer {
     pub fn render(&mut self, cam: &Camera, poses: &[f32], parts: &[f32], sheen: f32) {
         let gl = &self.gl;
         if self.index_count == 0 {
-            gl.clear_color(0.02, 0.025, 0.04, 1.0);
+            gl.clear_color(0.055, 0.047, 0.114, 1.0);
             gl.clear(GL::COLOR_BUFFER_BIT);
             return;
         }
@@ -421,7 +421,7 @@ impl Renderer {
         // 2. Main pass.
         gl.bind_framebuffer(GL::FRAMEBUFFER, None);
         gl.viewport(0, 0, cam.vw as i32, cam.vh as i32);
-        gl.clear_color(0.02, 0.025, 0.04, 1.0);
+        gl.clear_color(0.055, 0.047, 0.114, 1.0);
         gl.clear(GL::COLOR_BUFFER_BIT | GL::DEPTH_BUFFER_BIT);
         gl.active_texture(GL::TEXTURE0);
         gl.bind_texture(GL::TEXTURE_2D, Some(&self.img_tex));

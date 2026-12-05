@@ -16,6 +16,11 @@ pub struct Camera {
     pub bmax: Vec2,
     shake: f32,
     shake_t: f32,
+    /// Screen space (device px) covered by HTML at the top and bottom; the
+    /// play area is framed into the band between them.
+    pub inset_top: f32,
+    pub inset_bottom: f32,
+    goal: Option<(Vec3, f32)>,
 }
 
 impl Camera {
@@ -36,6 +41,9 @@ impl Camera {
             bmax: Vec2::ONE,
             shake: 0.0,
             shake_t: 0.0,
+            inset_top: 0.0,
+            inset_bottom: 0.0,
+            goal: None,
         }
     }
 
@@ -48,18 +56,82 @@ impl Camera {
         self.vw / self.vh
     }
 
-    /// Frame the whole play area.
+    /// Target and distance that frame [bmin, bmax] inside the inset band.
+    /// Solved on the real projection: under perspective the near edge looks
+    /// bigger than the far one, so a symmetric estimate clips the near side.
+    fn fit_params(&self, bmin: Vec2, bmax: Vec2) -> (Vec3, f32) {
+        let c = (bmin + bmax) * 0.5;
+        let half = (bmax - bmin) * 0.5;
+        let t = (self.fovy * 0.5).tan();
+        let pad_y = self.vh * 0.015;
+        let pad_x = self.vw * 0.03;
+        let top = self.inset_top + pad_y;
+        let bot = (self.vh - self.inset_bottom - pad_y).max(top + self.vh * 0.3);
+        let (left, right) = (pad_x, self.vw - pad_x);
+        // Floating pieces sit above the table, so frame a slab, not a sheet.
+        let zs = [0.0, 0.3];
+        let mut target = c.extend(0.0);
+        let mut dist = (half.y.max(half.x / self.aspect()) / t).max(0.5) * 1.2;
+        for _ in 0..12 {
+            let vp = self.vp_for(target, dist);
+            let mut lo = Vec2::splat(f32::MAX);
+            let mut hi = Vec2::splat(f32::MIN);
+            for &z in &zs {
+                for p in [bmin, bmax, Vec2::new(bmin.x, bmax.y), Vec2::new(bmax.x, bmin.y)] {
+                    let s = self.to_screen(vp, p.extend(z));
+                    lo = lo.min(s);
+                    hi = hi.max(s);
+                }
+            }
+            let scale = ((hi.x - lo.x) / (right - left)).max((hi.y - lo.y) / (bot - top));
+            let px_world = 2.0 * dist * t / self.vh;
+            let dx = (lo.x + hi.x - left - right) * 0.5;
+            let dy = (lo.y + hi.y - top - bot) * 0.5;
+            target.x += dx * px_world;
+            target.y -= dy * px_world / self.pitch.cos();
+            dist *= scale.clamp(0.5, 2.0);
+        }
+        (target, dist)
+    }
+
+    fn vp_for(&self, target: Vec3, dist: f32) -> Mat4 {
+        let eye = target + Vec3::new(0.0, -self.pitch.sin(), self.pitch.cos()) * dist;
+        perspective(self.fovy, self.aspect(), dist * 0.05, dist * 4.0) * look_at(eye, target, Vec3::Y)
+    }
+
+    fn to_screen(&self, vp: Mat4, p: Vec3) -> Vec2 {
+        let c = vp * p.extend(1.0);
+        let n = c.truncate() / c.w;
+        Vec2::new((n.x * 0.5 + 0.5) * self.vw, (0.5 - n.y * 0.5) * self.vh)
+    }
+
+    /// Frame the whole play area at once.
     pub fn fit(&mut self, bmin: Vec2, bmax: Vec2) {
         self.bmin = bmin;
         self.bmax = bmax;
-        let c = (bmin + bmax) * 0.5;
-        self.target = Vec3::new(c.x, c.y, 0.0);
-        let half = (bmax - bmin) * 0.5;
-        let t = (self.fovy * 0.5).tan();
-        let dy = (half.y * self.pitch.cos() + 0.25) / t;
-        let dx = (half.x + 0.15) / (t * self.aspect());
-        self.dist = dx.max(dy) * 1.03;
-        self.fit_dist = self.dist;
+        let (t, d) = self.fit_params(bmin, bmax);
+        self.target = t;
+        self.dist = d;
+        self.fit_dist = d;
+        self.goal = None;
+        self.update(0.0);
+    }
+
+    /// Glide to frame the play area.
+    pub fn fit_animated(&mut self, bmin: Vec2, bmax: Vec2) {
+        self.bmin = bmin;
+        self.bmax = bmax;
+        let (t, d) = self.fit_params(bmin, bmax);
+        self.fit_dist = d;
+        self.goal = Some((t, d));
+    }
+
+    /// Keep the board exactly where it was on screen while its world size
+    /// changes by `scale` around a new centre (menu preview -> real puzzle).
+    pub fn rescale_view(&mut self, old_center: Vec2, new_center: Vec2, scale: f32) {
+        let rel = self.target.truncate() - old_center;
+        self.target = (new_center + rel * scale).extend(0.0);
+        self.dist *= scale;
         self.update(0.0);
     }
 
@@ -68,6 +140,14 @@ impl Camera {
     }
 
     pub fn update(&mut self, dt: f32) {
+        if let Some((gt, gd)) = self.goal {
+            let k = 1.0 - (-dt * 4.5).exp();
+            self.target += (gt - self.target) * k;
+            self.dist += (gd - self.dist) * k;
+            if (gt - self.target).length() < 0.002 && (gd - self.dist).abs() < 0.002 {
+                self.goal = None;
+            }
+        }
         self.shake *= (-dt * 9.0).exp();
         self.shake_t += dt;
         let s = self.shake * self.dist * 0.004;
@@ -107,12 +187,15 @@ impl Camera {
     }
 
     pub fn pan_by(&mut self, d: Vec2) {
+        self.goal = None;
         let t = self.target.truncate() - d;
-        let t = t.clamp(self.bmin, self.bmax);
+        let slack = (self.bmax - self.bmin) * 0.25;
+        let t = t.clamp(self.bmin - slack, self.bmax + slack);
         self.target = t.extend(0.0);
     }
 
     pub fn zoom_by(&mut self, factor: f32) {
+        self.goal = None;
         self.dist = (self.dist * factor).clamp(self.fit_dist * 0.22, self.fit_dist * 1.25);
     }
 }
@@ -167,5 +250,29 @@ mod tests {
         assert!((hit - p.truncate()).length() < 1e-3, "{hit:?}");
         // The board centre is on screen.
         assert!(s.x > 0.0 && s.x < 800.0 && s.y > 0.0 && s.y < 1200.0);
+    }
+
+    #[test]
+    fn fit_frames_the_area_inside_the_band() {
+        let mut c = Camera::new();
+        c.resize(780.0, 1688.0);
+        c.inset_top = 230.0;
+        c.inset_bottom = 210.0;
+        let (bmin, bmax) = (Vec2::new(-0.55, -8.9), Vec2::new(6.55, 3.35));
+        c.fit(bmin, bmax);
+        let mut lo = Vec2::splat(f32::MAX);
+        let mut hi = Vec2::splat(f32::MIN);
+        for z in [0.0, 0.3] {
+            for p in [bmin, bmax, Vec2::new(bmin.x, bmax.y), Vec2::new(bmax.x, bmin.y)] {
+                let s = c.project(p.extend(z));
+                lo = lo.min(s);
+                hi = hi.max(s);
+            }
+        }
+        assert!(lo.y >= 230.0 - 1.0 && hi.y <= 1688.0 - 210.0 + 1.0, "{lo:?} {hi:?}");
+        assert!(lo.x >= -1.0 && hi.x <= 781.0, "{lo:?} {hi:?}");
+        // And it uses the space: one axis is (nearly) filled.
+        let fill = ((hi.y - lo.y) / (1688.0 - 440.0)).max((hi.x - lo.x) / 780.0);
+        assert!(fill > 0.9, "fill {fill}");
     }
 }

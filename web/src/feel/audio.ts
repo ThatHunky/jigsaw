@@ -147,4 +147,10 @@ export const sfx = {
   ui() {
     play('tock', { rate: 1.6, gain: 0.4 });
   },
+  /** The preview shatters into the real puzzle. */
+  burst() {
+    play('thud', { rate: 0.8, gain: 0.7 });
+    play('whoosh', { rate: 1.3, gain: 0.6, at: 0.03 });
+    for (let i = 0; i < 6; i++) play('click', { rate: 0.8 + Math.random() * 0.6, gain: 0.35, at: 0.05 + i * 0.035 });
+  },
 };

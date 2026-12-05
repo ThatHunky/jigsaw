@@ -1,0 +1,123 @@
+// Progress kept on this device (no login needed). The same document is what
+// Telegram sync pushes and pulls, so its shape is shared with the server.
+
+export type Current = {
+  pieces: number;
+  seed: number;
+  /** "scene:<n>" for a generated picture, "pack:<id>" for a pack picture, "photo" for the player's own. */
+  image: string;
+  /** Float32 engine snapshot, base64. */
+  state: string;
+  elapsed: number;
+};
+
+export type Progress = {
+  v: 1;
+  updatedAt: number;
+  /** Highest unlocked index into SIZES. */
+  unlocked: number;
+  /** Selected index into SIZES. */
+  size: number;
+  solved: number;
+  /** Best time in seconds per piece count. */
+  bests: Record<string, number>;
+  settings: { sound: boolean; haptics: boolean; lang?: 'en' | 'uk' };
+  /** Tutorial tips already shown (0 = none). */
+  tutorial: number;
+  current: Current | null;
+};
+
+export const SIZES = [24, 35, 48, 70, 100, 150, 216];
+
+const KEY = 'jigsaw.progress.v1';
+const PHOTO_KEY = 'jigsaw.photo.v1';
+
+function fresh(): Progress {
+  // Carry over settings from the first public build.
+  const old = JSON.parse(localStorage.getItem('jigsaw.settings') ?? '{}');
+  return {
+    v: 1,
+    updatedAt: Date.now(),
+    unlocked: Math.min(old.level ?? 0, SIZES.length - 1),
+    size: Math.min(old.level ?? 0, SIZES.length - 1),
+    solved: 0,
+    bests: {},
+    settings: { sound: old.sound ?? true, haptics: old.haptics ?? true },
+    tutorial: 0,
+    current: null,
+  };
+}
+
+export function loadProgress(): Progress {
+  try {
+    const p = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+    if (p && p.v === 1) return { ...fresh(), ...p, settings: { ...fresh().settings, ...p.settings } };
+  } catch {
+    /* corrupt entry: start over */
+  }
+  return fresh();
+}
+
+export function saveProgress(p: Progress) {
+  p.updatedAt = Date.now();
+  try {
+    localStorage.setItem(KEY, JSON.stringify(p));
+  } catch {
+    /* storage full or blocked: progress stays in memory */
+  }
+}
+
+export function encodeState(f: Float32Array): string {
+  const b = new Uint8Array(f.buffer, f.byteOffset, f.byteLength);
+  let s = '';
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+export function decodeState(s: string): Float32Array | null {
+  try {
+    const bin = atob(s);
+    const b = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+    return new Float32Array(b.buffer);
+  } catch {
+    return null;
+  }
+}
+
+/** The player's own photo, kept on this device only (IndexedDB). */
+function db(): Promise<IDBDatabase> {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('jigsaw', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('blobs');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+
+export async function savePhoto(blob: Blob) {
+  const d = await db();
+  await new Promise<void>((res, rej) => {
+    const tx = d.transaction('blobs', 'readwrite');
+    tx.objectStore('blobs').put(blob, PHOTO_KEY);
+    tx.oncomplete = () => res();
+    tx.onerror = () => rej(tx.error);
+  });
+}
+
+export async function loadPhoto(): Promise<Blob | null> {
+  try {
+    const d = await db();
+    return await new Promise((res) => {
+      const r = d.transaction('blobs').objectStore('blobs').get(PHOTO_KEY);
+      r.onsuccess = () => res((r.result as Blob) ?? null);
+      r.onerror = () => res(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+export function persistStorage() {
+  void navigator.storage?.persist?.();
+}

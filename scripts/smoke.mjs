@@ -9,13 +9,20 @@ const browser = await chromium.launch({
   executablePath: '/usr/bin/google-chrome',
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
-const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, locale: process.env.UI_LOCALE ?? 'en-US' });
 const errors = [];
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(`${m.type()}: ${m.text()}`); });
 page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
 await page.goto(url);
 await page.waitForFunction(() => window.__game && window.__game.total() > 0, null, { timeout: 15000 });
 await page.waitForTimeout(1200);
+await page.screenshot({ path: `${out}/00-menu.png` });
+// Start from the menu: send the preview's last piece home.
+await page.click('#startNow');
+await page.waitForFunction(() => window.__game.total() > 4, null, { timeout: 15000 });
+await page.waitForTimeout(700);
+await page.screenshot({ path: `${out}/01-burst.png` });
+await page.waitForTimeout(4000); // let the burst settle, even at software-GL frame rates
 await page.screenshot({ path: `${out}/01-start.png` });
 
 const total = await page.evaluate(() => window.__game.total());
