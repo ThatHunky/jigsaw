@@ -21,7 +21,8 @@ const MENU_PIECES = 4;
 type Picture = { key: string; bitmap: ImageBitmap };
 /** free: menu ladder; daily: today's puzzle, first time; replay: today's puzzle again. */
 type Kind = 'free' | 'daily' | 'replay';
-type PackEntry = { id: string; files: { webp2048: string } };
+/** A picture from the build-time pack (/packs/) or the live pool the bot fills (/community/). */
+type PackEntry = { id: string; files: { webp2048: string }; added?: string; base: string };
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -68,28 +69,44 @@ async function main() {
     });
   }
 
-  // A curated pack is used when deployed (/packs/manifest.json); otherwise generated scenes.
-  let pack: PackEntry[] = [];
-  try {
-    const r = await fetch('/packs/manifest.json');
-    if (r.ok && r.headers.get('content-type')?.includes('json')) pack = await r.json();
-  } catch { /* no pack deployed */ }
+  // Pictures: the curated pack (/packs/, build time) plus the live pool (/community/,
+  // approved or added through the Telegram bot). With neither deployed: generated scenes.
+  async function manifest(base: string): Promise<PackEntry[]> {
+    try {
+      const r = await fetch(`${base}manifest.json`, { cache: 'no-cache' });
+      if (!r.ok || !r.headers.get('content-type')?.includes('json')) return [];
+      const list = await r.json();
+      return Array.isArray(list) ? list.filter((e) => e?.id && e.files?.webp2048).map((e) => ({ ...e, base })) : [];
+    } catch {
+      return [];
+    }
+  }
+  const [packed, pooled] = await Promise.all([manifest('/packs/'), manifest('/community/')]);
+  // Oldest first, so adding a picture appends instead of shifting everyone's rotation.
+  pooled.sort((a, b) => (a.added ?? '').localeCompare(b.added ?? ''));
+  const pack: PackEntry[] = [...packed, ...pooled];
+
+  /** The daily puzzle only draws from pictures that existed before that day, so a picture
+   *  added during the day cannot change the day's puzzle under anyone's feet. */
+  function dailyKey(day: string): string {
+    const pool = pack.filter((e) => !e.added || e.added.slice(0, 10) < day);
+    if (!pool.length) return `scene:${dailySeed(day) % 100_000}`;
+    return `pack:${pool[(dayNumber(day) - 1 + pool.length * 1000) % pool.length].id}`;
+  }
 
   async function loadPicture(key: string): Promise<Picture | null> {
     try {
       if (key.startsWith('daily:')) {
-        const day = key.slice(6);
-        const inner = pack.length
-          ? `pack:${pack[(dayNumber(day) - 1 + pack.length * 1000) % pack.length].id}`
-          : `scene:${dailySeed(day) % 100_000}`;
-        const p = await loadPicture(inner);
+        const p = await loadPicture(dailyKey(key.slice(6)));
         return p && { key, bitmap: p.bitmap };
       }
       if (key.startsWith('scene:')) return { key, bitmap: await fitBitmap(placeholderScene(Number(key.slice(6)))) };
       if (key.startsWith('pack:')) {
         const e = pack.find((p) => p.id === key.slice(5));
         if (!e) return null;
-        const raw = await createImageBitmap(await (await fetch(`/packs/${e.files.webp2048}`)).blob());
+        const r = await fetch(`${e.base}${e.files.webp2048}`);
+        if (!r.ok) return null;
+        const raw = await createImageBitmap(await r.blob());
         return { key, bitmap: await fitBitmap(raw) };
       }
       if (key === 'photo') {
@@ -271,7 +288,8 @@ async function main() {
 
   /** The preview's last piece went in: it shatters into the real puzzle. */
   async function startFromPreview() {
-    if (starting) return;
+    // The 520 ms pause before this runs leaves time to pick something else from the menu.
+    if (starting || busy || mode !== 'menu' || game.total() !== MENU_PIECES) return;
     starting = true;
     progress.current = null;
     enterPlay('free', menuPic, sizeNow(), rand());
@@ -583,11 +601,11 @@ async function main() {
       } else if (navigator.share) {
         await navigator.share({ text });
       } else if (file && 'ClipboardItem' in window) {
-        await navigator.clipboard.write([new ClipboardItem({
+        const withImage = await navigator.clipboard.write([new ClipboardItem({
           'image/png': toPng(file),
           'text/plain': new Blob([text], { type: 'text/plain' }),
-        })]).catch(() => navigator.clipboard.writeText(text));
-        banner(t('banner.imageCopied'));
+        })]).then(() => true, () => navigator.clipboard.writeText(text).then(() => false));
+        banner(t(withImage ? 'banner.imageCopied' : 'banner.copied'));
       } else {
         await navigator.clipboard.writeText(text);
         banner(t('banner.copied'));
@@ -597,10 +615,16 @@ async function main() {
 
   /** Clipboards only take PNG. */
   async function toPng(file: Blob): Promise<Blob> {
-    const bmp = await createImageBitmap(file);
-    const c = new OffscreenCanvas(bmp.width, bmp.height);
+    return encode(await createImageBitmap(file), 'image/png');
+  }
+
+  /** Re-encodes a bitmap (plain canvas: OffscreenCanvas is missing before iOS 16.4). */
+  function encode(bmp: ImageBitmap, type: string, quality?: number): Promise<Blob> {
+    const c = document.createElement('canvas');
+    c.width = bmp.width;
+    c.height = bmp.height;
     c.getContext('2d')!.drawImage(bmp, 0, 0);
-    return c.convertToBlob({ type: 'image/png' });
+    return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('encode failed'))), type, quality));
   }
 
   // ---- input ----------------------------------------------------------
@@ -687,9 +711,7 @@ async function main() {
       raw.close();
       menuPic = { key: 'photo', bitmap };
       // Keep the downscaled picture, not a 10 MB camera original.
-      const c = new OffscreenCanvas(bitmap.width, bitmap.height);
-      c.getContext('2d')!.drawImage(bitmap, 0, 0);
-      void c.convertToBlob({ type: 'image/jpeg', quality: 0.9 }).then(savePhoto).catch(() => {});
+      void encode(bitmap, 'image/jpeg', 0.9).then(savePhoto).catch(() => {});
       enterMenu();
     } catch (err) {
       banner(t('banner.photoFailed'));

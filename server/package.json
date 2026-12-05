@@ -1,0 +1,14 @@
+{
+  "name": "jigsaw-pool",
+  "private": true,
+  "type": "module",
+  "description": "Opt-in community photo pool for the jigsaw PWA: submit -> pending -> Telegram approve/reject -> live /community/ manifest.",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node src/main.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "sharp": "^0.35.6"
+  }
+}

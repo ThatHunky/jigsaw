@@ -19,6 +19,17 @@ export type ShareCard = {
   footer: string; // site address
 };
 
+/** Rounded rectangle path (ctx.roundRect is missing before Safari 16 / Firefox 112). */
+function rounded(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r);
+  g.closePath();
+}
+
 function wrapLines(g: CanvasRenderingContext2D, text: string, max: number): string[] {
   const out: string[] = [];
   let line = '';
@@ -65,12 +76,10 @@ export async function composeShare(board: ImageBitmap, card: ShareCard): Promise
   const bx = (W - bw) / 2;
   const by = pad + (boxH - bh) / 2;
   g.fillStyle = DUSK;
-  g.beginPath();
-  g.roundRect(pad - 14, pad - 14, boxW + 28, boxH + 28, 44);
+  rounded(g, pad - 14, pad - 14, boxW + 28, boxH + 28, 44);
   g.fill();
   g.save();
-  g.beginPath();
-  g.roundRect(pad, pad, boxW, boxH, 32);
+  rounded(g, pad, pad, boxW, boxH, 32);
   g.clip();
   g.fillStyle = FELT;
   g.fillRect(pad, pad, boxW, boxH);

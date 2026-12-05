@@ -1,0 +1,24 @@
+# Draft for /etc/systemd/system/jigsaw-api.service (not installed yet).
+[Unit]
+Description=Jigsaw API — community photo pool (submit + Telegram review bot) and player sync
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=thathunky
+WorkingDirectory=/home/thathunky/sites/jigsaw/server
+EnvironmentFile=/home/thathunky/sites/jigsaw/server/.env
+ExecStart=/home/thathunky/.local/share/fnm/node-versions/v24.12.0/installation/bin/node --disable-warning=ExperimentalWarning src/main.mjs
+Restart=on-failure
+RestartSec=5
+MemoryMax=600M
+UMask=0022
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/thathunky/sites/jigsaw/server/data
+
+[Install]
+WantedBy=multi-user.target

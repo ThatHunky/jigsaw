@@ -515,6 +515,16 @@ impl Sim {
                 g.alive = false;
             }
         }
+        // The snapshot may come from the other orientation's layout: make sure
+        // the framed area (camera fit, pan clamp) covers every loose piece.
+        for g in self.groups.iter().skip(1).filter(|g| g.alive) {
+            for &m in &g.members {
+                let c = self.pieces[m].center + g.offset;
+                let r = Vec2::new(self.cuts.cw, self.cuts.ch) * 0.7;
+                self.bmin = self.bmin.min(c - r);
+                self.bmax = self.bmax.max(c + r);
+            }
+        }
         self.elapsed = d[2];
         self.best_combo = d[3] as u32;
         self.started = self.elapsed > 0.0 || self.placed() > 0;
@@ -966,6 +976,19 @@ mod tests {
         for i in 0..12 {
             let o = sim.groups[sim.pieces[i].group].offset;
             assert!((o - spots[i]).length() < 0.35, "piece {i} at {o:?}, spot {:?}", spots[i]);
+        }
+    }
+
+    #[test]
+    fn restore_in_other_orientation_frames_every_piece() {
+        // Saved in landscape (pieces at the sides), resumed in portrait (layout below).
+        let a = Sim::new(6, 4, 1.0, 9, 1.8);
+        let snap = a.save_state();
+        let mut b = Sim::new(6, 4, 1.0, 9, 0.5);
+        assert!(b.restore_state(&snap));
+        for i in 0..b.total() {
+            let c = b.piece_pose(i).0.truncate();
+            assert!(c.cmpge(b.bmin).all() && c.cmple(b.bmax).all(), "piece {i} at {c:?} outside {:?}..{:?}", b.bmin, b.bmax);
         }
     }
 

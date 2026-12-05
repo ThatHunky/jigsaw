@@ -5,3 +5,6 @@ web/src/wasm/
 *.log
 .specstory/
 .env
+# Generated / raw pictures: kept out until reviewed (published copies go to web/public/packs/)
+assets/raw*/
+assets/packs/

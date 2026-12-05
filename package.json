@@ -1,0 +1,13 @@
+{
+  "name": "jigsaw",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "images:gen": "node scripts/gen-images.mjs",
+    "images:process": "node scripts/process-images.mjs",
+    "images:publish": "node scripts/process-images.mjs --publish"
+  },
+  "devDependencies": {
+    "sharp": "^0.35.6"
+  }
+}

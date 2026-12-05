@@ -77,8 +77,8 @@ function takeMiniAppInitData(): string | null {
 
 /**
  * Call once at startup. Resolves to the logged-in user, or null. It never rejects.
- * `available` is false when the server is unreachable or login is not configured: hide the
- * login button then.
+ * `available` is false when the server is unreachable or web login is not configured (no
+ * client secret yet): hide the login button then.
  */
 export async function initSync(): Promise<{
   user: SyncUser | null;
@@ -90,7 +90,9 @@ export async function initSync(): Promise<{
 
   const me = await call<{ user: SyncUser | null; login?: { web?: boolean; miniApp?: boolean } }>('/me');
   user = me.body?.user ?? null;
-  available = Boolean(me.body?.login?.web || me.body?.login?.miniApp);
+  // login() is the web (OIDC) redirect, so offer it only when that is configured. Mini App
+  // login happens silently below, and only when the game was opened inside Telegram.
+  available = Boolean(me.body?.login?.web);
 
   const initData = user ? null : takeMiniAppInitData();
   if (initData && me.body?.login?.miniApp) {

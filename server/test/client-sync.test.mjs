@@ -1,0 +1,118 @@
+// Two simulated devices running the real web/src/sync.ts (Node 24 strips its types)
+// against the real server: first sync of a fresh device, stale re-stamped copies, photo puzzles.
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { test } from 'node:test';
+const ROOT = resolve(import.meta.dirname, '../..');
+const { loadConfig } = await import(`${ROOT}/server/src/config.mjs`);
+const { startApp } = await import(`${ROOT}/server/src/main.mjs`);
+const { startSync } = await import(`${ROOT}/server/src/sync.mjs`);
+const { signInitData } = await import(`${ROOT}/server/test/tg-fixtures.mjs`);
+const TOKEN = '123456789:AAH-test-token-not-real';
+const quiet = { info() {}, warn() {}, error: console.error };
+const dir = await mkdtemp(join(tmpdir(), 'jigsaw-client-'));
+const env = { DATA_DIR: dir, PORT: '0', ALLOWED_ORIGINS: 'https://j.example', TG_LOGIN_BOT_TOKEN: TOKEN };
+const config = loadConfig(env);
+const sync = startSync(config, quiet, env);
+const app = await startApp(config, quiet, { routes: sync.handle });
+
+let dev; // current device
+const realFetch = globalThis.fetch;
+function device(name, hash = '') {
+  const store = new Map();
+  return {
+    name, jar: '',
+    localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) },
+    location: { pathname: '/', search: '', hash, assign() {} },
+  };
+}
+Object.defineProperty(globalThis, 'localStorage', { get: () => dev.localStorage });
+Object.defineProperty(globalThis, 'location', { get: () => dev.location });
+globalThis.history = { state: null, replaceState: (_s, _t, url) => { dev.location.hash = url.includes('#') ? url.slice(url.indexOf('#')) : ''; } };
+globalThis.fetch = async (path, init = {}) => {
+  const d = dev;
+  const res = await realFetch(app.url + path, { ...init, headers: { ...init.headers, origin: 'https://j.example', ...(d.jar ? { cookie: d.jar } : {}) } });
+  const sc = res.headers.getSetCookie().find((c) => c.startsWith('__Host-jg_sid='));
+  if (sc) d.jar = sc.split(';')[0];
+  return res;
+};
+
+test('two devices sync through web/src/sync.ts', async () => {
+  const initData = (id) => signInitData({ user: JSON.stringify({ id, first_name: 'P' }), auth_date: String(Math.floor(Date.now() / 1000)) }, TOKEN);
+  const A = device('A', `#tgWebAppData=${encodeURIComponent(initData(42))}&tgWebAppVersion=8.0`);
+  const B = device('B', `#tgWebAppData=${encodeURIComponent(initData(42))}`);
+  const mA = await import(`${ROOT}/web/src/sync.ts?A`);
+  const mB = await import(`${ROOT}/web/src/sync.ts?B`);
+  const on = (d) => { dev = d; };
+  const prog = (o) => ({ v: 1, updatedAt: Date.now(), unlocked: 0, size: 0, solved: 0, bests: {}, settings: { sound: true, haptics: true }, tutorial: 0, current: null, daily: {}, dailyRun: null, ...o });
+  const cur = (image, state = 'AAAA') => ({ pieces: 35, seed: 1, image, state, elapsed: 5 });
+  const tick = () => new Promise((r) => setTimeout(r, 5));
+
+  // A has played for a while, logs in (Mini App path), first push to an empty account.
+  on(A);
+  let a = prog({ daily: { '2026-12-03': 90, '2026-12-04': 80 }, dailyRun: cur('daily:2026-12-05'), unlocked: 3, size: 2, solved: 7, bests: { 24: 80 }, settings: { sound: false, haptics: true, lang: 'uk' }, tutorial: 3, current: cur('scene:7') });
+  assert.equal((await mA.initSync()).user.id, 42);
+  assert.match(A.location.hash, /tgWebAppData=/); // Telegram's own keys are left alone
+  a = await mA.push(a);
+  assert.equal(a.current.image, 'scene:7');
+  a = { ...a, updatedAt: Date.now() }; // main session re-saves the merged doc (re-stamp)
+  await tick();
+
+  // B: brand-new browser, fresh() defaults stamped *now* (newer than A), logs in, first push.
+  on(B);
+  let b = prog({ bests: { 24: 70 }, solved: 1, daily: { '2026-12-04': 75, '2026-12-01': 60 } });
+  assert.equal((await mB.initSync()).user.id, 42);
+  b = await mB.push(b);
+  assert.equal(b.current?.image, 'scene:7', 'fresh device must not wipe the account puzzle');
+  assert.deepEqual(b.settings, { sound: false, haptics: true, lang: 'uk' }, 'fresh device must not reset settings');
+  assert.deepEqual([b.unlocked, b.size, b.solved, b.bests[24]], [3, 2, 7, 70]);
+  assert.deepEqual(b.daily, { '2026-12-01': 60, '2026-12-03': 90, '2026-12-04': 75 }, 'daily history is a union');
+  assert.equal(b.dailyRun?.image, 'daily:2026-12-05', 'fresh device must not wipe the daily run');
+  b = { ...b, updatedAt: Date.now() };
+  await tick();
+
+  // B re-pushes unchanged (just re-stamped): A then changes settings and must win.
+  b = await mB.push(b);
+  on(A);
+  await tick();
+  a = await mA.push({ ...a, settings: { ...a.settings, lang: 'en' }, updatedAt: Date.now() });
+  assert.equal(a.settings.lang, 'en');
+  on(B);
+  b = await mB.push({ ...b, updatedAt: Date.now() + 1 }); // stale, re-stamped copy
+  assert.equal(b.settings.lang, 'en', 'stale re-stamped device must not roll back A');
+
+  // B starts a photo puzzle: it stays on B, A's scene puzzle stays on the server.
+  await tick();
+  b = await mB.push({ ...b, current: cur('photo', 'PHOTOSTATE'), updatedAt: Date.now() });
+  assert.equal(b.current.image, 'photo');
+  assert.equal(b.current.state, 'PHOTOSTATE');
+  on(A);
+  const remote = await mA.pull();
+  assert.equal(remote.current.image, 'scene:7');
+  assert.equal(JSON.stringify(remote).includes('PHOTOSTATE'), false);
+
+  // A moves on in its scene puzzle. B still has its photo puzzle: B keeps it (it exists
+  // nowhere else), and the server keeps A's newer puzzle.
+  await tick();
+  a = await mA.push({ ...a, current: cur('scene:7', 'BBBB'), updatedAt: Date.now() });
+  on(B);
+  const b2 = await mB.push({ ...b, updatedAt: Date.now() + 1 });
+  assert.equal(b2.current.image, 'photo', 'local photo puzzle is never replaced');
+  assert.equal(b2.current.state, 'PHOTOSTATE');
+  assert.equal((await mB.pull()).current.state, 'BBBB', 'server keeps A puzzle');
+
+  // Logout clears the session and the mark; logged-out calls fail soft.
+  await mB.logout();
+  assert.equal(mB.currentUser(), null);
+  assert.equal(await mB.pull(), null);
+  const same = prog({});
+  assert.equal(await mB.push(same), same);
+});
+
+test.after(async () => {
+  await app.stop();
+  sync.close();
+  await rm(dir, { recursive: true, force: true });
+});

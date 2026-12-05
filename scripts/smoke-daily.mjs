@@ -19,8 +19,9 @@ const solve = (k) => page.evaluate(async (k) => {
   for (let i = 0; i < k; i++) { window.__game.solve_one(); await new Promise((r) => setTimeout(r, 30)); }
 }, k);
 
-// No sync server in local preview: answer /api as "login not configured".
+// No API server in local preview: login not configured, empty community pool.
 await page.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"user":null,"login":{}}' }));
+await page.route('**/community/manifest.json', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
 await page.goto(url);
 await ready();
 await page.waitForTimeout(1000);

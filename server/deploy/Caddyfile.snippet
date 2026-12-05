@@ -1,0 +1,30 @@
+# Additions to the jigsaw.dobrovolskyi.com.ua block in ../deploy/Caddyfile.jigsaw
+# (owned by the site deploy). Applied to /etc/caddy/Caddyfile on 2026-12-05.
+#
+# 1. Add the two `handle` blocks below inside the site block.
+# 2. Replace the block's bare `file_server` line with:  handle { file_server }
+# The site-level root, headers (CSP) and @immutable/@fresh rules stay as they are;
+# the CSP already allows these same-origin fetches (connect-src/img-src 'self').
+
+	# API -> jigsaw-api.service: community pool submit + Telegram login/progress sync.
+	# Login start/callback are top-level navigations to /api/auth/telegram/*; they must reach
+	# the service too (never the SPA fallback), which this handle already does.
+	handle /api/* {
+		request_body {
+			max_size 8MB
+		}
+		reverse_proxy 127.0.0.1:4330 {
+			header_up X-Real-IP {http.request.remote.host}
+		}
+	}
+
+	# Approved community images + manifest, written live by the service.
+	# Not immutable: an unpublished image must disappear within the hour.
+	handle_path /community/* {
+		root * /home/thathunky/sites/jigsaw/server/data/community
+		@manifest path /manifest.json
+		header @manifest Cache-Control "no-cache"
+		@img path *.avif *.webp
+		header @img Cache-Control "public, max-age=3600"
+		file_server
+	}

@@ -32,7 +32,6 @@ pub struct Game {
     poses: Vec<f32>,
     parts: Vec<f32>,
     /// A puzzle parked while the menu is open.
-    stash: Option<Sim>,
     insets_css: (f32, f32),
 }
 
@@ -64,7 +63,6 @@ impl Game {
             dpr: 1.0,
             poses: Vec::new(),
             parts: Vec::new(),
-            stash: None,
             insets_css: (0.0, 0.0),
         })
     }
@@ -154,37 +152,6 @@ impl Game {
     /// Sends one loose piece home (tap-to-start, keyboard start).
     pub fn solve_one(&mut self) -> bool {
         self.sim.as_mut().is_some_and(|s| s.solve_one())
-    }
-
-    /// Parks the current puzzle (menu opens over it).
-    pub fn stash(&mut self) {
-        if let Some(s) = self.sim.take() {
-            if !s.complete {
-                self.stash = Some(s);
-            }
-        }
-    }
-
-    pub fn has_stash(&self) -> bool {
-        self.stash.is_some()
-    }
-
-    pub fn stash_progress(&self) -> Vec<u32> {
-        self.stash.as_ref().map_or(Vec::new(), |s| vec![s.placed() as u32, s.total() as u32])
-    }
-
-    pub fn drop_stash(&mut self) {
-        self.stash = None;
-    }
-
-    /// Brings the parked puzzle back. `img` is the picture it was cut from.
-    pub fn resume(&mut self, img: &ImageBitmap) -> Result<bool, JsValue> {
-        let Some(mut s) = self.stash.take() else { return Ok(false) };
-        s.events.clear();
-        let (bmin, bmax) = (s.bmin, s.bmax);
-        self.install(s, img, false)?;
-        self.cam.fit(bmin, bmax);
-        Ok(true)
     }
 
     /// Snapshot of the current puzzle for local saves.
