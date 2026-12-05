@@ -1,1 +1,914 @@
-[]
+[
+  {
+    "id": "lofi-blossom-street",
+    "title": "Blossom Street",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "lofi/lofi-blossom-street-2048.avif",
+      "webp2048": "lofi/lofi-blossom-street-2048.webp",
+      "avif1024": "lofi/lofi-blossom-street-1024.avif",
+      "webp1024": "lofi/lofi-blossom-street-1024.webp",
+      "thumb": "lofi/lofi-blossom-street-thumb.webp"
+    },
+    "style": "lofi",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "lofi-canal-dusk",
+    "title": "Canal Evening",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "lofi/lofi-canal-dusk-2048.avif",
+      "webp2048": "lofi/lofi-canal-dusk-2048.webp",
+      "avif1024": "lofi/lofi-canal-dusk-1024.avif",
+      "webp1024": "lofi/lofi-canal-dusk-1024.webp",
+      "thumb": "lofi/lofi-canal-dusk-thumb.webp"
+    },
+    "style": "lofi",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "lofi-music-room",
+    "title": "Music Room",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "lofi/lofi-music-room-2048.avif",
+      "webp2048": "lofi/lofi-music-room-2048.webp",
+      "avif1024": "lofi/lofi-music-room-1024.avif",
+      "webp1024": "lofi/lofi-music-room-1024.webp",
+      "thumb": "lofi/lofi-music-room-thumb.webp"
+    },
+    "style": "lofi",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "lofi-night-kitchen",
+    "title": "Night Kitchen",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "lofi/lofi-night-kitchen-2048.avif",
+      "webp2048": "lofi/lofi-night-kitchen-2048.webp",
+      "avif1024": "lofi/lofi-night-kitchen-1024.avif",
+      "webp1024": "lofi/lofi-night-kitchen-1024.webp",
+      "thumb": "lofi/lofi-night-kitchen-thumb.webp"
+    },
+    "style": "lofi",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "lofi-plant-shop",
+    "title": "Plant Shop",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "lofi/lofi-plant-shop-2048.avif",
+      "webp2048": "lofi/lofi-plant-shop-2048.webp",
+      "avif1024": "lofi/lofi-plant-shop-1024.avif",
+      "webp1024": "lofi/lofi-plant-shop-1024.webp",
+      "thumb": "lofi/lofi-plant-shop-thumb.webp"
+    },
+    "style": "lofi",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "lofi-rainy-study",
+    "title": "Rainy Study",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "lofi/lofi-rainy-study-2048.avif",
+      "webp2048": "lofi/lofi-rainy-study-2048.webp",
+      "avif1024": "lofi/lofi-rainy-study-1024.avif",
+      "webp1024": "lofi/lofi-rainy-study-1024.webp",
+      "thumb": "lofi/lofi-rainy-study-thumb.webp"
+    },
+    "style": "lofi",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "lofi-rooftop-garden",
+    "title": "Rooftop Garden",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "lofi/lofi-rooftop-garden-2048.avif",
+      "webp2048": "lofi/lofi-rooftop-garden-2048.webp",
+      "avif1024": "lofi/lofi-rooftop-garden-1024.avif",
+      "webp1024": "lofi/lofi-rooftop-garden-1024.webp",
+      "thumb": "lofi/lofi-rooftop-garden-thumb.webp"
+    },
+    "style": "lofi",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "lofi-train-window",
+    "title": "Local Train",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "lofi/lofi-train-window-2048.avif",
+      "webp2048": "lofi/lofi-train-window-2048.webp",
+      "avif1024": "lofi/lofi-train-window-1024.avif",
+      "webp1024": "lofi/lofi-train-window-1024.webp",
+      "thumb": "lofi/lofi-train-window-thumb.webp"
+    },
+    "style": "lofi",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "cozy-apothecary",
+    "title": "Herb Shop",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "cozy/cozy-apothecary-2048.avif",
+      "webp2048": "cozy/cozy-apothecary-2048.webp",
+      "avif1024": "cozy/cozy-apothecary-1024.avif",
+      "webp1024": "cozy/cozy-apothecary-1024.webp",
+      "thumb": "cozy/cozy-apothecary-thumb.webp"
+    },
+    "style": "cozy",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "cozy-bakery",
+    "title": "Village Bakery",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "cozy/cozy-bakery-2048.avif",
+      "webp2048": "cozy/cozy-bakery-2048.webp",
+      "avif1024": "cozy/cozy-bakery-1024.avif",
+      "webp1024": "cozy/cozy-bakery-1024.webp",
+      "thumb": "cozy/cozy-bakery-thumb.webp"
+    },
+    "style": "cozy",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "cozy-bookshop",
+    "title": "Bookshop",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "cozy/cozy-bookshop-2048.avif",
+      "webp2048": "cozy/cozy-bookshop-2048.webp",
+      "avif1024": "cozy/cozy-bookshop-1024.avif",
+      "webp1024": "cozy/cozy-bookshop-1024.webp",
+      "thumb": "cozy/cozy-bookshop-thumb.webp"
+    },
+    "style": "cozy",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "cozy-fishing-harbour",
+    "title": "Fishing Harbour",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "cozy/cozy-fishing-harbour-2048.avif",
+      "webp2048": "cozy/cozy-fishing-harbour-2048.webp",
+      "avif1024": "cozy/cozy-fishing-harbour-1024.avif",
+      "webp1024": "cozy/cozy-fishing-harbour-1024.webp",
+      "thumb": "cozy/cozy-fishing-harbour-thumb.webp"
+    },
+    "style": "cozy",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "cozy-garden-tea",
+    "title": "Garden Tea",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "cozy/cozy-garden-tea-2048.avif",
+      "webp2048": "cozy/cozy-garden-tea-2048.webp",
+      "avif1024": "cozy/cozy-garden-tea-1024.avif",
+      "webp1024": "cozy/cozy-garden-tea-1024.webp",
+      "thumb": "cozy/cozy-garden-tea-thumb.webp"
+    },
+    "style": "cozy",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "cozy-mushroom-forest",
+    "title": "Forest Floor",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "cozy/cozy-mushroom-forest-2048.avif",
+      "webp2048": "cozy/cozy-mushroom-forest-2048.webp",
+      "avif1024": "cozy/cozy-mushroom-forest-1024.avif",
+      "webp1024": "cozy/cozy-mushroom-forest-1024.webp",
+      "thumb": "cozy/cozy-mushroom-forest-thumb.webp"
+    },
+    "style": "cozy",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "cozy-treehouse-village",
+    "title": "Treehouse Village",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "cozy/cozy-treehouse-village-2048.avif",
+      "webp2048": "cozy/cozy-treehouse-village-2048.webp",
+      "avif1024": "cozy/cozy-treehouse-village-1024.avif",
+      "webp1024": "cozy/cozy-treehouse-village-1024.webp",
+      "thumb": "cozy/cozy-treehouse-village-thumb.webp"
+    },
+    "style": "cozy",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "cozy-winter-cabin",
+    "title": "Winter Evening",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "cozy/cozy-winter-cabin-2048.avif",
+      "webp2048": "cozy/cozy-winter-cabin-2048.webp",
+      "avif1024": "cozy/cozy-winter-cabin-1024.avif",
+      "webp1024": "cozy/cozy-winter-cabin-1024.webp",
+      "thumb": "cozy/cozy-winter-cabin-thumb.webp"
+    },
+    "style": "cozy",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "landscape-alpine-meadow",
+    "title": "Alpine Meadow",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "landscape/landscape-alpine-meadow-2048.avif",
+      "webp2048": "landscape/landscape-alpine-meadow-2048.webp",
+      "avif1024": "landscape/landscape-alpine-meadow-1024.avif",
+      "webp1024": "landscape/landscape-alpine-meadow-1024.webp",
+      "thumb": "landscape/landscape-alpine-meadow-thumb.webp"
+    },
+    "style": "landscape",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "landscape-cinque-terre",
+    "title": "Cliff Village",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "landscape/landscape-cinque-terre-2048.avif",
+      "webp2048": "landscape/landscape-cinque-terre-2048.webp",
+      "avif1024": "landscape/landscape-cinque-terre-1024.avif",
+      "webp1024": "landscape/landscape-cinque-terre-1024.webp",
+      "thumb": "landscape/landscape-cinque-terre-thumb.webp"
+    },
+    "style": "landscape",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "landscape-coral-reef",
+    "title": "Coral Reef",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "landscape/landscape-coral-reef-2048.avif",
+      "webp2048": "landscape/landscape-coral-reef-2048.webp",
+      "avif1024": "landscape/landscape-coral-reef-1024.avif",
+      "webp1024": "landscape/landscape-coral-reef-1024.webp",
+      "thumb": "landscape/landscape-coral-reef-thumb.webp"
+    },
+    "style": "landscape",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "landscape-kyoto-maples",
+    "title": "Temple Garden",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "landscape/landscape-kyoto-maples-2048.avif",
+      "webp2048": "landscape/landscape-kyoto-maples-2048.webp",
+      "avif1024": "landscape/landscape-kyoto-maples-1024.avif",
+      "webp1024": "landscape/landscape-kyoto-maples-1024.webp",
+      "thumb": "landscape/landscape-kyoto-maples-thumb.webp"
+    },
+    "style": "landscape",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "landscape-lofoten",
+    "title": "Fishing Village",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "landscape/landscape-lofoten-2048.avif",
+      "webp2048": "landscape/landscape-lofoten-2048.webp",
+      "avif1024": "landscape/landscape-lofoten-1024.avif",
+      "webp1024": "landscape/landscape-lofoten-1024.webp",
+      "thumb": "landscape/landscape-lofoten-thumb.webp"
+    },
+    "style": "landscape",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "landscape-provence",
+    "title": "Lavender Rows",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "landscape/landscape-provence-2048.avif",
+      "webp2048": "landscape/landscape-provence-2048.webp",
+      "avif1024": "landscape/landscape-provence-1024.avif",
+      "webp1024": "landscape/landscape-provence-1024.webp",
+      "thumb": "landscape/landscape-provence-thumb.webp"
+    },
+    "style": "landscape",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "landscape-tulips",
+    "title": "Bulb Fields",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "landscape/landscape-tulips-2048.avif",
+      "webp2048": "landscape/landscape-tulips-2048.webp",
+      "avif1024": "landscape/landscape-tulips-1024.avif",
+      "webp1024": "landscape/landscape-tulips-1024.webp",
+      "thumb": "landscape/landscape-tulips-thumb.webp"
+    },
+    "style": "landscape",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "landscape-tuscany",
+    "title": "Tuscan Farm",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "landscape/landscape-tuscany-2048.avif",
+      "webp2048": "landscape/landscape-tuscany-2048.webp",
+      "avif1024": "landscape/landscape-tuscany-1024.avif",
+      "webp1024": "landscape/landscape-tuscany-1024.webp",
+      "thumb": "landscape/landscape-tuscany-thumb.webp"
+    },
+    "style": "landscape",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "ukrainian-carpathian-village",
+    "title": "Carpathian Village",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "ukrainian/ukrainian-carpathian-village-2048.avif",
+      "webp2048": "ukrainian/ukrainian-carpathian-village-2048.webp",
+      "avif1024": "ukrainian/ukrainian-carpathian-village-1024.avif",
+      "webp1024": "ukrainian/ukrainian-carpathian-village-1024.webp",
+      "thumb": "ukrainian/ukrainian-carpathian-village-thumb.webp"
+    },
+    "style": "ukrainian",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "ukrainian-hata-garden",
+    "title": "Village Hata",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "ukrainian/ukrainian-hata-garden-2048.avif",
+      "webp2048": "ukrainian/ukrainian-hata-garden-2048.webp",
+      "avif1024": "ukrainian/ukrainian-hata-garden-1024.avif",
+      "webp1024": "ukrainian/ukrainian-hata-garden-1024.webp",
+      "thumb": "ukrainian/ukrainian-hata-garden-thumb.webp"
+    },
+    "style": "ukrainian",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "ukrainian-kamianets-castle",
+    "title": "Kamianets Fortress",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "ukrainian/ukrainian-kamianets-castle-2048.avif",
+      "webp2048": "ukrainian/ukrainian-kamianets-castle-2048.webp",
+      "avif1024": "ukrainian/ukrainian-kamianets-castle-1024.avif",
+      "webp1024": "ukrainian/ukrainian-kamianets-castle-1024.webp",
+      "thumb": "ukrainian/ukrainian-kamianets-castle-thumb.webp"
+    },
+    "style": "ukrainian",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "ukrainian-kyiv-lavra",
+    "title": "Kyiv Lavra",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "ukrainian/ukrainian-kyiv-lavra-2048.avif",
+      "webp2048": "ukrainian/ukrainian-kyiv-lavra-2048.webp",
+      "avif1024": "ukrainian/ukrainian-kyiv-lavra-1024.avif",
+      "webp1024": "ukrainian/ukrainian-kyiv-lavra-1024.webp",
+      "thumb": "ukrainian/ukrainian-kyiv-lavra-thumb.webp"
+    },
+    "style": "ukrainian",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "ukrainian-lviv-rooftops",
+    "title": "Lviv Rooftops",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "ukrainian/ukrainian-lviv-rooftops-2048.avif",
+      "webp2048": "ukrainian/ukrainian-lviv-rooftops-2048.webp",
+      "avif1024": "ukrainian/ukrainian-lviv-rooftops-1024.avif",
+      "webp1024": "ukrainian/ukrainian-lviv-rooftops-1024.webp",
+      "thumb": "ukrainian/ukrainian-lviv-rooftops-thumb.webp"
+    },
+    "style": "ukrainian",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "ukrainian-petrykivka-birds",
+    "title": "Petrykivka Birds",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "ukrainian/ukrainian-petrykivka-birds-2048.avif",
+      "webp2048": "ukrainian/ukrainian-petrykivka-birds-2048.webp",
+      "avif1024": "ukrainian/ukrainian-petrykivka-birds-1024.avif",
+      "webp1024": "ukrainian/ukrainian-petrykivka-birds-1024.webp",
+      "thumb": "ukrainian/ukrainian-petrykivka-birds-thumb.webp"
+    },
+    "style": "ukrainian",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "ukrainian-petrykivka-flowers",
+    "title": "Petrykivka Bouquet",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "ukrainian/ukrainian-petrykivka-flowers-2048.avif",
+      "webp2048": "ukrainian/ukrainian-petrykivka-flowers-2048.webp",
+      "avif1024": "ukrainian/ukrainian-petrykivka-flowers-1024.avif",
+      "webp1024": "ukrainian/ukrainian-petrykivka-flowers-1024.webp",
+      "thumb": "ukrainian/ukrainian-petrykivka-flowers-thumb.webp"
+    },
+    "style": "ukrainian",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "ukrainian-pysanky",
+    "title": "Pysanky",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "ukrainian/ukrainian-pysanky-2048.avif",
+      "webp2048": "ukrainian/ukrainian-pysanky-2048.webp",
+      "avif1024": "ukrainian/ukrainian-pysanky-1024.avif",
+      "webp1024": "ukrainian/ukrainian-pysanky-1024.webp",
+      "thumb": "ukrainian/ukrainian-pysanky-thumb.webp"
+    },
+    "style": "ukrainian",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-st-nicholas-morning",
+    "title": "St Nicholas Morning",
+    "date": "2026-12-06",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-st-nicholas-morning-2048.avif",
+      "webp2048": "xmas/xmas-st-nicholas-morning-2048.webp",
+      "avif1024": "xmas/xmas-st-nicholas-morning-1024.avif",
+      "webp1024": "xmas/xmas-st-nicholas-morning-1024.webp",
+      "thumb": "xmas/xmas-st-nicholas-morning-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-lviv-christmas-market",
+    "title": "Lviv Christmas Market",
+    "date": "2026-12-07",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-lviv-christmas-market-2048.avif",
+      "webp2048": "xmas/xmas-lviv-christmas-market-2048.webp",
+      "avif1024": "xmas/xmas-lviv-christmas-market-1024.avif",
+      "webp1024": "xmas/xmas-lviv-christmas-market-1024.webp",
+      "thumb": "xmas/xmas-lviv-christmas-market-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-snowy-tram-stop",
+    "title": "Snowy Tram Stop",
+    "date": "2026-12-08",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-snowy-tram-stop-2048.avif",
+      "webp2048": "xmas/xmas-snowy-tram-stop-2048.webp",
+      "avif1024": "xmas/xmas-snowy-tram-stop-1024.avif",
+      "webp1024": "xmas/xmas-snowy-tram-stop-1024.webp",
+      "thumb": "xmas/xmas-snowy-tram-stop-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-decorating-medianyky",
+    "title": "Decorating Medianyky",
+    "date": "2026-12-09",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-decorating-medianyky-2048.avif",
+      "webp2048": "xmas/xmas-decorating-medianyky-2048.webp",
+      "avif1024": "xmas/xmas-decorating-medianyky-1024.avif",
+      "webp1024": "xmas/xmas-decorating-medianyky-1024.webp",
+      "thumb": "xmas/xmas-decorating-medianyky-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-winter-kalyna",
+    "title": "Winter Kalyna",
+    "date": "2026-12-10",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-winter-kalyna-2048.avif",
+      "webp2048": "xmas/xmas-winter-kalyna-2048.webp",
+      "avif1024": "xmas/xmas-winter-kalyna-1024.avif",
+      "webp1024": "xmas/xmas-winter-kalyna-1024.webp",
+      "thumb": "xmas/xmas-winter-kalyna-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-carpathian-village-in-snow",
+    "title": "Carpathian Village in Snow",
+    "date": "2026-12-11",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-carpathian-village-in-snow-2048.avif",
+      "webp2048": "xmas/xmas-carpathian-village-in-snow-2048.webp",
+      "avif1024": "xmas/xmas-carpathian-village-in-snow-1024.avif",
+      "webp1024": "xmas/xmas-carpathian-village-in-snow-1024.webp",
+      "thumb": "xmas/xmas-carpathian-village-in-snow-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-sledding-hill",
+    "title": "Sledding Hill",
+    "date": "2026-12-12",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-sledding-hill-2048.avif",
+      "webp2048": "xmas/xmas-sledding-hill-2048.webp",
+      "avif1024": "xmas/xmas-sledding-hill-1024.avif",
+      "webp1024": "xmas/xmas-sledding-hill-1024.webp",
+      "thumb": "xmas/xmas-sledding-hill-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-wrapping-presents",
+    "title": "Wrapping Presents",
+    "date": "2026-12-13",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-wrapping-presents-2048.avif",
+      "webp2048": "xmas/xmas-wrapping-presents-2048.webp",
+      "avif1024": "xmas/xmas-wrapping-presents-1024.avif",
+      "webp1024": "xmas/xmas-wrapping-presents-1024.webp",
+      "thumb": "xmas/xmas-wrapping-presents-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-skating-on-the-lake",
+    "title": "Skating on the Lake",
+    "date": "2026-12-14",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-skating-on-the-lake-2048.avif",
+      "webp2048": "xmas/xmas-skating-on-the-lake-2048.webp",
+      "avif1024": "xmas/xmas-skating-on-the-lake-1024.avif",
+      "webp1024": "xmas/xmas-skating-on-the-lake-1024.webp",
+      "thumb": "xmas/xmas-skating-on-the-lake-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-old-glass-ornaments",
+    "title": "Vintage Ornaments",
+    "date": "2026-12-15",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-old-glass-ornaments-2048.avif",
+      "webp2048": "xmas/xmas-old-glass-ornaments-2048.webp",
+      "avif1024": "xmas/xmas-old-glass-ornaments-1024.avif",
+      "webp1024": "xmas/xmas-old-glass-ornaments-1024.webp",
+      "thumb": "xmas/xmas-old-glass-ornaments-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-choosing-the-tree",
+    "title": "Choosing the Tree",
+    "date": "2026-12-16",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-choosing-the-tree-2048.avif",
+      "webp2048": "xmas/xmas-choosing-the-tree-2048.webp",
+      "avif1024": "xmas/xmas-choosing-the-tree-1024.avif",
+      "webp1024": "xmas/xmas-choosing-the-tree-1024.webp",
+      "thumb": "xmas/xmas-choosing-the-tree-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-station-in-the-snow",
+    "title": "Station in the Snow",
+    "date": "2026-12-17",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-station-in-the-snow-2048.avif",
+      "webp2048": "xmas/xmas-station-in-the-snow-2048.webp",
+      "avif1024": "xmas/xmas-station-in-the-snow-1024.avif",
+      "webp1024": "xmas/xmas-station-in-the-snow-1024.webp",
+      "thumb": "xmas/xmas-station-in-the-snow-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-rooster-and-fir",
+    "title": "Rooster and Fir",
+    "date": "2026-12-18",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-rooster-and-fir-2048.avif",
+      "webp2048": "xmas/xmas-rooster-and-fir-2048.webp",
+      "avif1024": "xmas/xmas-rooster-and-fir-1024.avif",
+      "webp1024": "xmas/xmas-rooster-and-fir-1024.webp",
+      "thumb": "xmas/xmas-rooster-and-fir-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-sofia-square-at-night",
+    "title": "Sofia Square at Night",
+    "date": "2026-12-19",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-sofia-square-at-night-2048.avif",
+      "webp2048": "xmas/xmas-sofia-square-at-night-2048.webp",
+      "avif1024": "xmas/xmas-sofia-square-at-night-1024.avif",
+      "webp1024": "xmas/xmas-sofia-square-at-night-1024.webp",
+      "thumb": "xmas/xmas-sofia-square-at-night-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-uzvar-and-mittens",
+    "title": "Uzvar and Mittens",
+    "date": "2026-12-20",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-uzvar-and-mittens-2048.avif",
+      "webp2048": "xmas/xmas-uzvar-and-mittens-2048.webp",
+      "avif1024": "xmas/xmas-uzvar-and-mittens-1024.avif",
+      "webp1024": "xmas/xmas-uzvar-and-mittens-1024.webp",
+      "thumb": "xmas/xmas-uzvar-and-mittens-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-the-longest-night",
+    "title": "The Longest Night",
+    "date": "2026-12-21",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-the-longest-night-2048.avif",
+      "webp2048": "xmas/xmas-the-longest-night-2048.webp",
+      "avif1024": "xmas/xmas-the-longest-night-1024.avif",
+      "webp1024": "xmas/xmas-the-longest-night-1024.webp",
+      "thumb": "xmas/xmas-the-longest-night-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-bakery-before-dawn",
+    "title": "Bakery Before Dawn",
+    "date": "2026-12-22",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-bakery-before-dawn-2048.avif",
+      "webp2048": "xmas/xmas-bakery-before-dawn-2048.webp",
+      "avif1024": "xmas/xmas-bakery-before-dawn-1024.avif",
+      "webp1024": "xmas/xmas-bakery-before-dawn-1024.webp",
+      "thumb": "xmas/xmas-bakery-before-dawn-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-fir-tree-market",
+    "title": "Fir Tree Market",
+    "date": "2026-12-23",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-fir-tree-market-2048.avif",
+      "webp2048": "xmas/xmas-fir-tree-market-2048.webp",
+      "avif1024": "xmas/xmas-fir-tree-market-1024.avif",
+      "webp1024": "xmas/xmas-fir-tree-market-1024.webp",
+      "thumb": "xmas/xmas-fir-tree-market-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-holy-supper",
+    "title": "Holy Supper",
+    "date": "2026-12-24",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-holy-supper-2048.avif",
+      "webp2048": "xmas/xmas-holy-supper-2048.webp",
+      "avif1024": "xmas/xmas-holy-supper-1024.avif",
+      "webp1024": "xmas/xmas-holy-supper-1024.webp",
+      "thumb": "xmas/xmas-holy-supper-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-carolers-in-the-village",
+    "title": "Carolers in the Village",
+    "date": "2026-12-25",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-carolers-in-the-village-2048.avif",
+      "webp2048": "xmas/xmas-carolers-in-the-village-2048.webp",
+      "avif1024": "xmas/xmas-carolers-in-the-village-1024.avif",
+      "webp1024": "xmas/xmas-carolers-in-the-village-1024.webp",
+      "thumb": "xmas/xmas-carolers-in-the-village-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-christmas-star",
+    "title": "Christmas Star",
+    "date": "2026-12-26",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-christmas-star-2048.avif",
+      "webp2048": "xmas/xmas-christmas-star-2048.webp",
+      "avif1024": "xmas/xmas-christmas-star-1024.avif",
+      "webp1024": "xmas/xmas-christmas-star-1024.webp",
+      "thumb": "xmas/xmas-christmas-star-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-wooden-church-in-winter",
+    "title": "Wooden Church in Winter",
+    "date": "2026-12-27",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-wooden-church-in-winter-2048.avif",
+      "webp2048": "xmas/xmas-wooden-church-in-winter-2048.webp",
+      "avif1024": "xmas/xmas-wooden-church-in-winter-1024.avif",
+      "webp1024": "xmas/xmas-wooden-church-in-winter-1024.webp",
+      "thumb": "xmas/xmas-wooden-church-in-winter-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-tree-in-the-window",
+    "title": "Tree in the Window",
+    "date": "2026-12-28",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-tree-in-the-window-2048.avif",
+      "webp2048": "xmas/xmas-tree-in-the-window-2048.webp",
+      "avif1024": "xmas/xmas-tree-in-the-window-1024.avif",
+      "webp1024": "xmas/xmas-tree-in-the-window-1024.webp",
+      "thumb": "xmas/xmas-tree-in-the-window-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-tangerines-and-candles",
+    "title": "Tangerines and Candles",
+    "date": "2026-12-29",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-tangerines-and-candles-2048.avif",
+      "webp2048": "xmas/xmas-tangerines-and-candles-2048.webp",
+      "avif1024": "xmas/xmas-tangerines-and-candles-1024.avif",
+      "webp1024": "xmas/xmas-tangerines-and-candles-1024.webp",
+      "thumb": "xmas/xmas-tangerines-and-candles-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-town-square-rink",
+    "title": "Town Square Rink",
+    "date": "2026-12-30",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-town-square-rink-2048.avif",
+      "webp2048": "xmas/xmas-town-square-rink-2048.webp",
+      "avif1024": "xmas/xmas-town-square-rink-1024.avif",
+      "webp1024": "xmas/xmas-town-square-rink-1024.webp",
+      "thumb": "xmas/xmas-town-square-rink-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-new-years-eve",
+    "title": "New Year's Eve",
+    "date": "2026-12-31",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-new-years-eve-2048.avif",
+      "webp2048": "xmas/xmas-new-years-eve-2048.webp",
+      "avif1024": "xmas/xmas-new-years-eve-1024.avif",
+      "webp1024": "xmas/xmas-new-years-eve-1024.webp",
+      "thumb": "xmas/xmas-new-years-eve-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  },
+  {
+    "id": "xmas-first-morning-of-the-year",
+    "title": "First Morning of the Year",
+    "date": "2027-01-01",
+    "w": 2048,
+    "h": 1536,
+    "files": {
+      "avif2048": "xmas/xmas-first-morning-of-the-year-2048.avif",
+      "webp2048": "xmas/xmas-first-morning-of-the-year-2048.webp",
+      "avif1024": "xmas/xmas-first-morning-of-the-year-1024.avif",
+      "webp1024": "xmas/xmas-first-morning-of-the-year-1024.webp",
+      "thumb": "xmas/xmas-first-morning-of-the-year-thumb.webp"
+    },
+    "style": "xmas",
+    "added": "2026-12-05"
+  }
+]

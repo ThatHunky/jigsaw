@@ -144,8 +144,16 @@ const byStyle = Map.groupBy(
   (img) => img.style,
 );
 const queue = [];
-for (let i = 0; queue.length < [...byStyle.values()].flat().length; i++)
-  for (const list of byStyle.values()) if (list[i]) queue.push(list[i]);
+if (only) {
+  // --only keeps the order the ids were given in (e.g. earliest date first).
+  for (const id of only) {
+    const img = spec.images.find((i) => i.id === id);
+    if (img) queue.push(img);
+  }
+} else {
+  for (let i = 0; queue.length < [...byStyle.values()].flat().length; i++)
+    for (const list of byStyle.values()) if (list[i]) queue.push(list[i]);
+}
 if (only) {
   const unknown = [...only].filter((id) => !spec.images.some((i) => i.id === id));
   if (unknown.length) console.warn(`Unknown ids: ${unknown.join(', ')}`);

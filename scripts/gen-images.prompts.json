@@ -3,10 +3,11 @@
   "notes": "v2 art direction: describe a real medium and process instead of quality buzzwords; ask for imperfection; vary light and weather; no mascot cats; explicit avoid-list for the generic AI look. Each image uses its style's medium unless it names one in `medium`. xmas: one picture per day 2026-12-06..2027-01-01 (`date`), shown as that day's daily puzzle via web/public/packs/calendar.json; Ukrainian calendar (Holy Eve 24 Dec, Christmas 25 Dec, Malanka 31 Dec), no Ded Moroz, no fireworks.",
   "mediums": {
     "lofi": "A hand-painted background from a 1990s Japanese anime film: poster colour on paper, flat layered colour with soft painted edges, visible brush texture, slightly imperfect hand-ruled linework, a restrained palette.",
-    "cozy": "A picture-book illustration in gouache and coloured pencil on textured watercolour paper, in the manner of mid-century European children's books: visible brushstrokes and pencil hatching, slightly naive hand-drawn perspective, an earthy palette with a few bright accents, paper grain showing through.",
+    "cozy": "A picture-book illustration in gouache and coloured pencil on textured watercolour paper, in the manner of contemporary British and Scandinavian picture books: visible brushstrokes and pencil hatching, slightly naive hand-drawn perspective, an earthy palette with a few bright accents, paper grain showing through.",
     "photo": "A travel photograph shot on 35mm film (Kodak Portra 400), from eye level where a person would actually stand, natural light, fine film grain, true-to-life slightly muted colours, unretouched, an ordinary unstaged moment.",
     "petrykivka": "An authentic Petrykivka decorative painting from Ukraine, painted by hand on paper with a cat-hair brush and fingertip strokes: flat tempera colour without shading, confident tapering 'grain' and 'comma' strokes, the slight irregularity of a real hand-painted piece.",
-    "stilllife": "A documentary still-life photograph in soft daylight from a window, shot on a 50mm lens, natural shadows, real surface textures, true-to-life colour."
+    "stilllife": "A documentary still-life photograph in soft daylight from a window, shot on a 50mm lens, natural shadows, real surface textures, true-to-life colour.",
+    "holidaycard": "A vintage Christmas card illustration in gouache on smooth board, in the tradition of mid-century American holiday cards and Saturday Evening Post covers: warm saturated colour, crisp painted snow with blue shadows, soft rounded shapes, cheerful expressive figures, gentle hand-painted texture."
   },
   "styleMedium": {
     "lofi": "lofi",
@@ -15,13 +16,17 @@
     "ukrainian": "photo",
     "xmas": "cozy"
   },
+  "trimPaperMediums": [
+    "cozy",
+    "holidaycard"
+  ],
   "suffix": "Composition: a full scene with texture and colour variation spread across the whole frame and no large empty areas, landscape 4:3. Avoid the generic AI-image look: no glow or bloom, no lens flare, no sparkles or floating particles, no oversaturated or neon colours, no HDR or over-sharpened rendering, no plastic-smooth surfaces, no perfectly symmetrical staging. Absolutely no text, letters, numbers, writing on signs or labels, logos, signatures or watermarks.",
   "images": [
     {
       "id": "lofi-rainy-study",
       "style": "lofi",
       "title": "Rainy Study",
-      "prompt": "A student's small bedroom desk by a window on a grey rainy afternoon, rain streaking the glass, wet rooftops and apartment blocks outside, a desk lamp switched on, stacks of textbooks, a pencil cup, headphones, a potted pothos, photos pinned to a corkboard."
+      "prompt": "A student's small bedroom desk by a window on a grey rainy afternoon, rain streaking the glass, wet slate rooftops and brick terraced houses outside, a desk lamp switched on, stacks of textbooks, a pencil cup, headphones, a potted pothos, photos pinned to a corkboard."
     },
     {
       "id": "lofi-rooftop-garden",
@@ -45,7 +50,7 @@
       "id": "lofi-night-kitchen",
       "style": "lofi",
       "title": "Night Kitchen",
-      "prompt": "A tiny apartment kitchen at night, a pot of noodles on a gas stove, pans hanging from a rail, unlabelled glass jars of rice, beans and spices, herbs on the windowsill, dishes in a drying rack, children's drawings on the fridge, lit windows of other flats outside."
+      "prompt": "A tiny apartment kitchen at night, a pot of noodles on a gas stove, pans hanging from a rail, unlabelled glass jars of rice, beans and spices, herbs on the windowsill, dishes in a drying rack, children's drawings on the fridge, a rainy street with lit shopfronts outside."
     },
     {
       "id": "lofi-blossom-street",
@@ -75,13 +80,13 @@
       "id": "cozy-bakery",
       "style": "cozy",
       "title": "Village Bakery",
-      "prompt": "A village bakery early in the morning, loaves and buns on wooden racks and in baskets, a baker sliding bread from a brick oven, flour sacks, a queue of neighbours with shopping baskets, a tiled floor dusted with flour."
+      "prompt": "A village bakery early in the morning, loaves and buns on wooden racks and in baskets, a baker sliding bread from a brick oven, flour sacks, customers chatting at the counter with paper bags of bread, a tiled floor dusted with flour."
     },
     {
       "id": "cozy-winter-cabin",
       "style": "cozy",
       "title": "Winter Evening",
-      "prompt": "The inside of a wooden cottage on a winter evening, a tiled stove, a family playing cards at a table, knitted socks drying on a line, jars of preserves on shelves, skis by the door, snowy fir trees and a sledge outside the window."
+      "prompt": "The inside of a Scandinavian-style wooden cabin on a winter evening: a black wood-burning stove with a stack of logs, a family playing a board game on a rug, mugs of cocoa, wool blankets on a deep sofa, skis and snowboards leaning by the door, a sleepy Labrador, big windows onto snowy pine trees and a lit porch."
     },
     {
       "id": "cozy-treehouse-village",
@@ -185,7 +190,7 @@
       "id": "ukrainian-lviv-rooftops",
       "style": "ukrainian",
       "title": "Lviv Rooftops",
-      "prompt": "A view over the old town of Lviv, Ukraine, on an autumn afternoon: red tile roofs, chimneys, church domes and bell towers, baroque and art-nouveau facades in ochre and green, trees turning yellow."
+      "prompt": "A view over the old town of Lviv, Ukraine, on an autumn afternoon: red tile roofs, chimneys, green copper baroque domes and bell towers, baroque and art-nouveau facades in ochre and green, trees turning yellow."
     },
     {
       "id": "ukrainian-pysanky",
@@ -215,10 +220,10 @@
     {
       "id": "xmas-st-nicholas-morning",
       "style": "xmas",
-      "medium": "cozy",
+      "medium": "holidaycard",
       "date": "2026-12-06",
       "title": "St Nicholas Morning",
-      "prompt": "A child's small bedroom at dawn on St Nicholas Day in Ukraine: a frosty window with snow on the sill outside, a rumpled bed with an embroidered pillow, small wrapped presents, a honey gingerbread figure and a few tangerines tucked under the pillow, wool socks on a chair, a wooden toy shelf, a rag rug."
+      "prompt": "A child's bright bedroom early on St Nicholas morning: a kid in pyjamas kneeling on the bed, delighted, finding small wrapped presents, a chocolate St Nicholas figure, gingerbread and tangerines tucked under the pillow, warm fairy lights along the headboard, a plush toy and picture books on a white shelf, a frosty window with snow outside and a neighbour's lit-up house across the street."
     },
     {
       "id": "xmas-lviv-christmas-market",
@@ -234,7 +239,7 @@
       "medium": "lofi",
       "date": "2026-12-08",
       "title": "Snowy Tram Stop",
-      "prompt": "A tram stop on a snowy city street at dusk, an old red-and-cream tram arriving, people waiting with shopping bags, string lights across the street, snow-covered parked cars, lit shop windows full of small decorations, overhead tram wires."
+      "prompt": "A tram stop on a snowy city street at dusk, a modern low-floor tram arriving, people waiting with shopping bags, string lights across the street, snow-covered parked cars, lit shop windows full of small decorations, overhead tram wires."
     },
     {
       "id": "xmas-decorating-medianyky",
@@ -263,10 +268,10 @@
     {
       "id": "xmas-sledding-hill",
       "style": "xmas",
-      "medium": "cozy",
+      "medium": "holidaycard",
       "date": "2026-12-12",
       "title": "Sledding Hill",
-      "prompt": "Children and parents sledding down a long snowy hill at the edge of a small town on a bright winter day, wooden sleds and plastic saucers, a snowman half built, a dog running alongside, little houses and a church dome below, bare birch trees."
+      "prompt": "Families sledding down a long snowy hill above a small New England town on a bright, cold late afternoon: kids in red and blue snowsuits and knit bobble hats riding a wooden toboggan and red plastic sleds, a dad pulling a laughing toddler on a sled, a golden retriever bounding through the snow, a half-built snowman with a carrot nose and a striped scarf. Below the hill: white clapboard houses with wreaths on the doors, a white church with a tall pointed steeple, a red covered bridge over a frozen creek, pine and sugar maple trees, chimney smoke, and the first warm lights coming on in the windows."
     },
     {
       "id": "xmas-wrapping-presents",
@@ -274,7 +279,7 @@
       "medium": "lofi",
       "date": "2026-12-13",
       "title": "Wrapping Presents",
-      "prompt": "A small living room late at night, a table covered in brown wrapping paper, ribbons, scissors and half-wrapped boxes, a mug of tea, a radio, a little fir tree with paper decorations in the corner, snow falling past the window and lit windows across the yard."
+      "prompt": "A small living room late at night, a table covered in brown wrapping paper, ribbons, scissors and half-wrapped boxes, a mug of cocoa, a laptop playing music, a decorated Christmas tree with warm lights in the corner, snow falling past the window and lit-up houses across the street."
     },
     {
       "id": "xmas-skating-on-the-lake",
@@ -289,16 +294,16 @@
       "style": "xmas",
       "medium": "stilllife",
       "date": "2026-12-15",
-      "title": "Old Glass Ornaments",
-      "prompt": "A wooden box of vintage hand-painted glass Christmas ornaments from Ukraine in nests of cotton wool and crumpled newspaper: birds, bells, icicles, cones and painted baubles, a few slightly chipped, a tangle of old tinsel, on a wooden table."
+      "title": "Vintage Ornaments",
+      "prompt": "An open cardboard box of 1950s American glass Christmas ornaments in their little paper dividers, on a red-and-green plaid flannel blanket by the tree: shiny mercury-glass baubles in red, silver, teal and gold, some striped and some with frosted indents, a few glass bells and icicles, one bauble lying out of its slot, with a string of big old-fashioned coloured C9 bulbs, a candy cane, a sprig of fir and a little silver tinsel beside the box."
     },
     {
       "id": "xmas-choosing-the-tree",
       "style": "xmas",
-      "medium": "cozy",
+      "medium": "holidaycard",
       "date": "2026-12-16",
       "title": "Choosing the Tree",
-      "prompt": "A family choosing a Christmas tree in a snowy fir forest, a horse-drawn sleigh waiting on the path with a tree already tied on, the father with a saw, children in knitted hats, snow on every branch, a forester's wooden hut with smoke from the chimney."
+      "prompt": "A family picking their Christmas tree at a snowy cut-your-own tree farm on a bright afternoon: rows of neat Nordmann firs dusted with snow, the dad and mum carrying a fresh-cut tree between them, kids in puffy jackets, knit hats and mittens pulling an empty sled, a little red barn with a wreath on the door selling hot chocolate and cider, a hatchback in the parking area with a tree tied on its roof rack, a golden lab, string lights along a wooden fence."
     },
     {
       "id": "xmas-station-in-the-snow",
@@ -306,7 +311,7 @@
       "medium": "lofi",
       "date": "2026-12-17",
       "title": "Station in the Snow",
-      "prompt": "A small railway station platform in heavy snowfall in the evening, a waiting train with lit windows, passengers with suitcases and wrapped gifts, a station clock without numbers, benches under a canopy, footprints in the snow, distant houses."
+      "prompt": "A small railway station platform in heavy snowfall in the evening, a modern red regional train with lit windows, passengers with suitcases and wrapped gifts, a station clock without numbers, benches under a canopy, footprints in the snow, distant houses."
     },
     {
       "id": "xmas-rooster-and-fir",
@@ -335,10 +340,10 @@
     {
       "id": "xmas-the-longest-night",
       "style": "xmas",
-      "medium": "cozy",
+      "medium": "holidaycard",
       "date": "2026-12-21",
       "title": "The Longest Night",
-      "prompt": "A village street on the longest night of the year, snow piled high, lantern light from cottage windows, a small group of carolers in sheepskin coats carrying a tall paper star on a pole, a dog barking at a gate, stars over the dark fields."
+      "prompt": "A village street on the longest night of the year, snow piled high, lantern light from cottage windows, a small group of Ukrainian carolers in embroidered vyshyvanka shirts under open sheepskin coats and bright woven sashes, carrying a tall eight-pointed paper star on a pole, a dog barking at a gate, stars over the dark fields."
     },
     {
       "id": "xmas-bakery-before-dawn",
@@ -354,7 +359,7 @@
       "medium": "photo",
       "date": "2026-12-23",
       "title": "Fir Tree Market",
-      "prompt": "A street market selling Christmas trees in a snowy city courtyard, rows of netted fir trees leaning on wooden racks, a seller in a thick coat with a thermos, a customer carrying a tree home, apartment blocks with lit windows behind."
+      "prompt": "A street market selling Christmas trees in a snowy city courtyard, rows of netted fir trees leaning on wooden racks, a seller in a plaid wool coat with a paper cup of coffee, a customer carrying a tree home, old pastel townhouses with lit windows and a café with a striped awning behind."
     },
     {
       "id": "xmas-holy-supper",
@@ -367,10 +372,10 @@
     {
       "id": "xmas-carolers-in-the-village",
       "style": "xmas",
-      "medium": "cozy",
+      "medium": "holidaycard",
       "date": "2026-12-25",
       "title": "Carolers in the Village",
-      "prompt": "Christmas morning in a snowy Ukrainian village: a group of carolers in embroidered shirts and sheepskin coats walking between houses with a big decorated star and a small vertep puppet box, children following, a family greeting them at a wooden gate, a church with blue domes on the hill."
+      "prompt": "Christmas morning in a snowy Ukrainian village: a group of carolers in embroidered shirts and sheepskin coats walking between houses with a big decorated star and a small vertep puppet box, children following, a family greeting them at a wooden gate, a small white stone church with a bell tower on the hill."
     },
     {
       "id": "xmas-christmas-star",
@@ -386,7 +391,7 @@
       "medium": "photo",
       "date": "2026-12-27",
       "title": "Wooden Church in Winter",
-      "prompt": "An old Carpathian wooden church with shingled roofs and tiered domes in deep snow on a clear blue morning, a wooden bell tower beside it, a snowy graveyard fence, spruce trees heavy with snow, mountains behind."
+      "prompt": "An old Carpathian wooden church in the Boyko style, with three tiered pyramid-shaped roofs of wooden shingles in deep snow on a clear blue morning, a wooden bell tower beside it, a snowy graveyard fence, spruce trees heavy with snow, mountains behind."
     },
     {
       "id": "xmas-tree-in-the-window",
@@ -394,7 +399,7 @@
       "medium": "lofi",
       "date": "2026-12-28",
       "title": "Tree in the Window",
-      "prompt": "A quiet apartment living room in the evening, a decorated Christmas tree with handmade ornaments and a string of warm lights reflected in the window, a sofa with a blanket and a book, presents underneath, a snowy city of lit windows outside."
+      "prompt": "A quiet apartment living room in the evening, a decorated Christmas tree with handmade ornaments and a string of warm lights reflected in the window, a sofa with a blanket and a book, presents underneath, a snowy street of old townhouses with lit windows outside."
     },
     {
       "id": "xmas-tangerines-and-candles",
@@ -407,18 +412,18 @@
     {
       "id": "xmas-town-square-rink",
       "style": "xmas",
-      "medium": "cozy",
+      "medium": "holidaycard",
       "date": "2026-12-30",
       "title": "Town Square Rink",
       "prompt": "An ice rink in a small town square in the evening, families skating around a tall decorated Christmas tree, a carousel and a hot-drink stall with steam rising, old houses with snowy roofs and lit windows, a church tower."
     },
     {
-      "id": "xmas-malanka-night",
+      "id": "xmas-new-years-eve",
       "style": "xmas",
-      "medium": "cozy",
+      "medium": "lofi",
       "date": "2026-12-31",
-      "title": "Malanka Night",
-      "prompt": "Malanka on the evening of 31 December in a Bukovyna village: a lively procession of young people in bright handmade costumes and masks (a bear made of straw, a goat, soldiers with ribbons, a 'Malanka' in a flowered headdress) walking a snowy street lit by lanterns, villagers watching from gates."
+      "title": "New Year's Eve",
+      "prompt": "New Year's Eve at home a few minutes before midnight: a warm living room full of friends and family in party clothes and paper party hats, glasses of champagne raised, a table with snacks, tangerines and a cake, streamers and confetti, a decorated Christmas tree with warm lights in the corner, kids in pyjamas allowed to stay up, a dog under the table, and through the big window snowy rooftops and a few fireworks bursting over the town."
     },
     {
       "id": "xmas-first-morning-of-the-year",
