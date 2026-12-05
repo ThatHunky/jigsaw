@@ -1,0 +1,489 @@
+//! WebGL2 renderer: shadow map pass, glossy 3D pieces, table, particles.
+
+use crate::camera::Camera;
+use crate::geom::VERT_FLOATS;
+use crate::particles::INST_FLOATS;
+use glam::{Mat4, Vec2, Vec3};
+use wasm_bindgen::prelude::*;
+use web_sys::{
+    ImageBitmap, WebGl2RenderingContext as GL, WebGlBuffer, WebGlFramebuffer, WebGlProgram, WebGlTexture,
+    WebGlVertexArrayObject,
+};
+
+const SHADOW_SIZE: i32 = 2048;
+
+const PIECE_VS: &str = r#"#version 300 es
+precision highp float;
+precision highp sampler2D;
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNrm;
+layout(location=2) in vec2 aUv;
+layout(location=3) in vec2 aIm;
+uniform mat4 uVP;
+uniform mat4 uLightVP;
+uniform sampler2D uPose;
+out vec3 vW; out vec3 vN; out vec2 vUv; out float vMat; out vec4 vL; out float vGlow;
+vec3 qrot(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+void main() {
+  int i = int(aIm.x + 0.5);
+  vec4 a = texelFetch(uPose, ivec2(0, i), 0);
+  vec4 q = texelFetch(uPose, ivec2(1, i), 0);
+  vec4 e = texelFetch(uPose, ivec2(2, i), 0);
+  vec3 w = a.xyz + qrot(q, aPos * a.w);
+  vW = w; vN = qrot(q, aNrm); vUv = aUv; vMat = aIm.y; vGlow = e.x;
+  vL = uLightVP * vec4(w, 1.0);
+  gl_Position = uVP * vec4(w, 1.0);
+}"#;
+
+const SHADOW_FN: &str = r#"
+uniform highp sampler2DShadow uShadow;
+uniform float uTexel;
+float shadowAt(vec4 lp, float bias) {
+  vec3 p = lp.xyz / lp.w * 0.5 + 0.5;
+  if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
+  float s = 0.0;
+  // 3x3 taps, each a hardware 2x2 compare: soft enough, cheap on phones.
+  for (int x = -1; x <= 1; x++)
+    for (int y = -1; y <= 1; y++)
+      s += texture(uShadow, vec3(p.xy + vec2(float(x), float(y)) * uTexel * 1.8, p.z - bias));
+  return s / 9.0;
+}
+"#;
+
+const PIECE_FS: &str = r#"
+in vec3 vW; in vec3 vN; in vec2 vUv; in float vMat; in vec4 vL; in float vGlow;
+uniform sampler2D uImg;
+uniform vec3 uEye;
+uniform vec3 uLight;
+uniform float uSheen;
+out vec4 o;
+void main() {
+  vec3 N = normalize(vN);
+  vec3 V = normalize(uEye - vW);
+  vec3 L = uLight;
+  vec3 H = normalize(L + V);
+  bool printed = vMat < 0.5;
+  vec3 base = printed ? texture(uImg, vUv).rgb : vec3(0.60, 0.54, 0.45);
+  float ndl = max(dot(N, L), 0.0);
+  float sh = shadowAt(vL, 0.0012 + 0.0025 * (1.0 - ndl));
+  float spec = pow(max(dot(N, H), 0.0), printed ? 64.0 : 14.0) * (printed ? 0.42 : 0.05);
+  float fres = pow(1.0 - max(dot(N, V), 0.0), 5.0);
+  vec3 amb = mix(vec3(0.13, 0.12, 0.14), vec3(0.50, 0.55, 0.68), N.z * 0.5 + 0.5) * 0.6;
+  vec3 col = base * (amb + vec3(1.0, 0.95, 0.88) * ndl * 0.92 * sh);
+  col += vec3(1.0, 0.97, 0.92) * spec * (0.25 + 0.75 * sh);
+  col += vec3(0.6, 0.72, 0.95) * fres * 0.22;
+  col += vec3(1.0, 0.75, 0.32) * vGlow * 0.30;
+  if (printed) {
+    float diag = (vUv.x + vUv.y) * 0.5;
+    col += vec3(1.0, 0.98, 0.94) * exp(-pow((diag - uSheen) * 8.0, 2.0)) * 0.55;
+  }
+  o = vec4(pow(col, vec3(1.0 / 2.2)), 1.0);
+}"#;
+
+const DEPTH_FS: &str = r#"#version 300 es
+precision mediump float;
+void main() {}"#;
+
+const TABLE_VS: &str = r#"#version 300 es
+precision highp float;
+layout(location=0) in vec2 aPos;
+uniform mat4 uVP;
+uniform mat4 uLightVP;
+out vec3 vW; out vec4 vL;
+void main() {
+  vec3 w = vec3(aPos, 0.0);
+  vW = w; vL = uLightVP * vec4(w, 1.0);
+  gl_Position = uVP * vec4(w, 1.0);
+}"#;
+
+const TABLE_FS: &str = r#"
+in vec3 vW; in vec4 vL;
+uniform sampler2D uImg;
+uniform vec2 uBoard;
+uniform vec2 uCenter;
+uniform float uRadius;
+uniform float uGhost;
+out vec4 o;
+void main() {
+  vec2 b = vW.xy;
+  float d = length(b - uCenter) / uRadius;
+  vec3 felt = mix(vec3(0.050, 0.066, 0.096), vec3(0.010, 0.013, 0.022), smoothstep(0.15, 1.5, d));
+  float edge = min(min(b.x, uBoard.x - b.x), min(b.y, uBoard.y - b.y));
+  float aa = fwidth(edge);
+  float inside = smoothstep(-aa, aa, edge);
+  vec2 uv = vec2(b.x / uBoard.x, 1.0 - b.y / uBoard.y);
+  vec3 g = texture(uImg, clamp(uv, 0.0, 1.0)).rgb;
+  float lum = dot(g, vec3(0.3, 0.59, 0.11));
+  vec3 board = mix(vec3(0.016, 0.02, 0.03), mix(vec3(lum), g, 0.35) * 0.55, uGhost);
+  board *= mix(0.55, 1.0, smoothstep(0.0, 0.25, edge));
+  vec3 col = mix(felt, board, inside);
+  float rim = 1.0 - smoothstep(0.0, aa * 2.0 + 0.012, abs(edge));
+  col += vec3(0.30, 0.38, 0.55) * rim * 0.35;
+  float sh = shadowAt(vL, 0.0008);
+  col *= 0.30 + 0.70 * sh;
+  o = vec4(pow(col, vec3(1.0 / 2.2)), 1.0);
+}"#;
+
+const PART_VS: &str = r#"#version 300 es
+precision highp float;
+layout(location=0) in vec2 aCorner;
+layout(location=1) in vec4 iPS;
+layout(location=2) in vec4 iCol;
+layout(location=3) in vec4 iRot;
+uniform mat4 uVP;
+uniform vec3 uRight;
+uniform vec3 uUp;
+out vec2 vC; out vec4 vCol; out float vKind;
+void main() {
+  float kind = iRot.z;
+  vec2 c = aCorner;
+  vec4 col = iCol;
+  if (kind > 1.5) {
+    float fl = abs(cos(iRot.y));
+    c.x *= fl * 0.9 + 0.1; c.y *= 0.55;
+    float s = sin(iRot.x), co = cos(iRot.x);
+    c = vec2(co * c.x - s * c.y, s * c.x + co * c.y);
+    col.rgb *= 0.55 + 0.45 * fl;
+  }
+  vec3 w = iPS.xyz + (uRight * c.x + uUp * c.y) * iPS.w;
+  vC = aCorner; vCol = col; vKind = kind;
+  gl_Position = uVP * vec4(w, 1.0);
+}"#;
+
+const PART_FS: &str = r#"#version 300 es
+precision mediump float;
+in vec2 vC; in vec4 vCol; in float vKind;
+out vec4 o;
+void main() {
+  float d = length(vC);
+  if (vKind < 0.5) {
+    float a = 1.0 - smoothstep(0.0, 1.0, d); a *= a;
+    o = vec4(vCol.rgb * a * vCol.a * 1.8, 0.0);
+  } else if (vKind < 1.5) {
+    float a = (1.0 - smoothstep(0.2, 1.0, d)) * vCol.a;
+    o = vec4(vCol.rgb * a, a);
+  } else {
+    o = vec4(vCol.rgb * vCol.a, vCol.a);
+  }
+}"#;
+
+pub struct Renderer {
+    gl: GL,
+    piece: WebGlProgram,
+    depth: WebGlProgram,
+    table: WebGlProgram,
+    part: WebGlProgram,
+    piece_vao: WebGlVertexArrayObject,
+    piece_vbo: WebGlBuffer,
+    piece_ibo: WebGlBuffer,
+    index_count: i32,
+    table_vao: WebGlVertexArrayObject,
+    table_vbo: WebGlBuffer,
+    part_vao: WebGlVertexArrayObject,
+    part_inst: WebGlBuffer,
+    img_tex: WebGlTexture,
+    pose_tex: WebGlTexture,
+    pose_rows: i32,
+    shadow_tex: WebGlTexture,
+    shadow_fb: WebGlFramebuffer,
+    light_dir: Vec3,
+    pub ghost: f32,
+    board: Vec2,
+}
+
+fn compile(gl: &GL, kind: u32, src: &str) -> Result<web_sys::WebGlShader, JsValue> {
+    let s = gl.create_shader(kind).ok_or("create_shader")?;
+    gl.shader_source(&s, src);
+    gl.compile_shader(&s);
+    if !gl.get_shader_parameter(&s, GL::COMPILE_STATUS).as_bool().unwrap_or(false) {
+        return Err(JsValue::from_str(&format!("shader: {}", gl.get_shader_info_log(&s).unwrap_or_default())));
+    }
+    Ok(s)
+}
+
+fn program(gl: &GL, vs: &str, fs: &str) -> Result<WebGlProgram, JsValue> {
+    let p = gl.create_program().ok_or("create_program")?;
+    gl.attach_shader(&p, &compile(gl, GL::VERTEX_SHADER, vs)?);
+    gl.attach_shader(&p, &compile(gl, GL::FRAGMENT_SHADER, fs)?);
+    gl.link_program(&p);
+    if !gl.get_program_parameter(&p, GL::LINK_STATUS).as_bool().unwrap_or(false) {
+        return Err(JsValue::from_str(&format!("link: {}", gl.get_program_info_log(&p).unwrap_or_default())));
+    }
+    Ok(p)
+}
+
+fn frag(body: &str) -> String {
+    format!("#version 300 es\nprecision highp float;\nprecision highp sampler2D;\n{SHADOW_FN}\n{body}")
+}
+
+impl Renderer {
+    pub fn new(gl: GL) -> Result<Renderer, JsValue> {
+        let piece = program(&gl, PIECE_VS, &frag(PIECE_FS))?;
+        let depth = program(&gl, PIECE_VS, DEPTH_FS)?;
+        let table = program(&gl, TABLE_VS, &frag(TABLE_FS))?;
+        let part = program(&gl, PART_VS, PART_FS)?;
+
+        // Piece mesh VAO (buffers filled by set_mesh).
+        let piece_vao = gl.create_vertex_array().ok_or("vao")?;
+        let piece_vbo = gl.create_buffer().ok_or("vbo")?;
+        let piece_ibo = gl.create_buffer().ok_or("ibo")?;
+        gl.bind_vertex_array(Some(&piece_vao));
+        gl.bind_buffer(GL::ARRAY_BUFFER, Some(&piece_vbo));
+        gl.bind_buffer(GL::ELEMENT_ARRAY_BUFFER, Some(&piece_ibo));
+        let stride = (VERT_FLOATS * 4) as i32;
+        for (loc, size, off) in [(0u32, 3, 0), (1, 3, 12), (2, 2, 24), (3, 2, 32)] {
+            gl.enable_vertex_attrib_array(loc);
+            gl.vertex_attrib_pointer_with_i32(loc, size, GL::FLOAT, false, stride, off);
+        }
+
+        // Table quad VAO.
+        let table_vao = gl.create_vertex_array().ok_or("vao")?;
+        let table_vbo = gl.create_buffer().ok_or("vbo")?;
+        gl.bind_vertex_array(Some(&table_vao));
+        gl.bind_buffer(GL::ARRAY_BUFFER, Some(&table_vbo));
+        gl.enable_vertex_attrib_array(0);
+        gl.vertex_attrib_pointer_with_i32(0, 2, GL::FLOAT, false, 8, 0);
+
+        // Particle VAO: static corner quad + per-instance data.
+        let part_vao = gl.create_vertex_array().ok_or("vao")?;
+        gl.bind_vertex_array(Some(&part_vao));
+        let corners = gl.create_buffer().ok_or("vbo")?;
+        gl.bind_buffer(GL::ARRAY_BUFFER, Some(&corners));
+        let quad: [f32; 12] = [-1., -1., 1., -1., -1., 1., -1., 1., 1., -1., 1., 1.];
+        unsafe {
+            gl.buffer_data_with_array_buffer_view(GL::ARRAY_BUFFER, &js_sys::Float32Array::view(&quad), GL::STATIC_DRAW);
+        }
+        gl.enable_vertex_attrib_array(0);
+        gl.vertex_attrib_pointer_with_i32(0, 2, GL::FLOAT, false, 8, 0);
+        let part_inst = gl.create_buffer().ok_or("vbo")?;
+        gl.bind_buffer(GL::ARRAY_BUFFER, Some(&part_inst));
+        let pstride = (INST_FLOATS * 4) as i32;
+        for (loc, off) in [(1u32, 0), (2, 16), (3, 32)] {
+            gl.enable_vertex_attrib_array(loc);
+            gl.vertex_attrib_pointer_with_i32(loc, 4, GL::FLOAT, false, pstride, off);
+            gl.vertex_attrib_divisor(loc, 1);
+        }
+        gl.bind_vertex_array(None);
+
+        let img_tex = gl.create_texture().ok_or("tex")?;
+        let pose_tex = gl.create_texture().ok_or("tex")?;
+        gl.bind_texture(GL::TEXTURE_2D, Some(&pose_tex));
+        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MIN_FILTER, GL::NEAREST as i32);
+        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MAG_FILTER, GL::NEAREST as i32);
+
+        let shadow_tex = gl.create_texture().ok_or("tex")?;
+        gl.bind_texture(GL::TEXTURE_2D, Some(&shadow_tex));
+        gl.tex_storage_2d(GL::TEXTURE_2D, 1, GL::DEPTH_COMPONENT24, SHADOW_SIZE, SHADOW_SIZE);
+        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MIN_FILTER, GL::LINEAR as i32);
+        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MAG_FILTER, GL::LINEAR as i32);
+        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_S, GL::CLAMP_TO_EDGE as i32);
+        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_T, GL::CLAMP_TO_EDGE as i32);
+        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_COMPARE_MODE, GL::COMPARE_REF_TO_TEXTURE as i32);
+        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_COMPARE_FUNC, GL::LEQUAL as i32);
+        let shadow_fb = gl.create_framebuffer().ok_or("fb")?;
+        gl.bind_framebuffer(GL::FRAMEBUFFER, Some(&shadow_fb));
+        gl.framebuffer_texture_2d(GL::FRAMEBUFFER, GL::DEPTH_ATTACHMENT, GL::TEXTURE_2D, Some(&shadow_tex), 0);
+        gl.bind_framebuffer(GL::FRAMEBUFFER, None);
+
+        Ok(Renderer {
+            gl,
+            piece,
+            depth,
+            table,
+            part,
+            piece_vao,
+            piece_vbo,
+            piece_ibo,
+            index_count: 0,
+            table_vao,
+            table_vbo,
+            part_vao,
+            part_inst,
+            img_tex,
+            pose_tex,
+            pose_rows: 0,
+            shadow_tex,
+            shadow_fb,
+            light_dir: Vec3::new(-0.42, 0.5, 1.0).normalize(),
+            ghost: 0.22,
+            board: Vec2::ONE,
+        })
+    }
+
+    pub fn max_texture_size(&self) -> i32 {
+        self.gl.get_parameter(GL::MAX_TEXTURE_SIZE).ok().and_then(|v| v.as_f64()).unwrap_or(2048.0) as i32
+    }
+
+    pub fn set_image(&mut self, img: &ImageBitmap) -> Result<(), JsValue> {
+        let gl = &self.gl;
+        gl.bind_texture(GL::TEXTURE_2D, Some(&self.img_tex));
+        gl.pixel_storei(GL::UNPACK_FLIP_Y_WEBGL, 0);
+        gl.tex_image_2d_with_u32_and_u32_and_image_bitmap(
+            GL::TEXTURE_2D,
+            0,
+            GL::SRGB8_ALPHA8 as i32,
+            GL::RGBA,
+            GL::UNSIGNED_BYTE,
+            img,
+        )?;
+        gl.generate_mipmap(GL::TEXTURE_2D);
+        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MIN_FILTER, GL::LINEAR_MIPMAP_LINEAR as i32);
+        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MAG_FILTER, GL::LINEAR as i32);
+        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_S, GL::CLAMP_TO_EDGE as i32);
+        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_T, GL::CLAMP_TO_EDGE as i32);
+        if gl.get_extension("EXT_texture_filter_anisotropic").ok().flatten().is_some() {
+            gl.tex_parameterf(GL::TEXTURE_2D, 0x84FE, 8.0);
+        }
+        Ok(())
+    }
+
+    pub fn set_mesh(&mut self, verts: &[f32], idx: &[u32], pieces: usize, board: Vec2, bmin: Vec2, bmax: Vec2) {
+        let gl = &self.gl;
+        gl.bind_vertex_array(Some(&self.piece_vao));
+        gl.bind_buffer(GL::ARRAY_BUFFER, Some(&self.piece_vbo));
+        unsafe {
+            gl.buffer_data_with_array_buffer_view(GL::ARRAY_BUFFER, &js_sys::Float32Array::view(verts), GL::STATIC_DRAW);
+        }
+        gl.bind_buffer(GL::ELEMENT_ARRAY_BUFFER, Some(&self.piece_ibo));
+        unsafe {
+            gl.buffer_data_with_array_buffer_view(GL::ELEMENT_ARRAY_BUFFER, &js_sys::Uint32Array::view(idx), GL::STATIC_DRAW);
+        }
+        gl.bind_vertex_array(None);
+        self.index_count = idx.len() as i32;
+
+        gl.bind_texture(GL::TEXTURE_2D, Some(&self.pose_tex));
+        let _ = gl.tex_image_2d_with_i32_and_i32_and_i32_and_format_and_type_and_opt_array_buffer_view(
+            GL::TEXTURE_2D, 0, GL::RGBA32F as i32, 3, pieces as i32, 0, GL::RGBA, GL::FLOAT, None,
+        );
+        self.pose_rows = pieces as i32;
+        self.board = board;
+
+        // Table: a generous quad around the play area.
+        let pad = (bmax - bmin).max_element() * 2.0 + 10.0;
+        let (a, b) = (bmin - Vec2::splat(pad), bmax + Vec2::splat(pad));
+        let q: [f32; 12] = [a.x, a.y, b.x, a.y, a.x, b.y, a.x, b.y, b.x, a.y, b.x, b.y];
+        gl.bind_buffer(GL::ARRAY_BUFFER, Some(&self.table_vbo));
+        unsafe {
+            gl.buffer_data_with_array_buffer_view(GL::ARRAY_BUFFER, &js_sys::Float32Array::view(&q), GL::STATIC_DRAW);
+        }
+    }
+
+    fn light_vp(&self, bmin: Vec2, bmax: Vec2) -> Mat4 {
+        let c = ((bmin + bmax) * 0.5).extend(0.0);
+        let r = (bmax - bmin).length() * 0.5 + 1.0;
+        let eye = c + self.light_dir * (r * 2.0 + 4.0);
+        let view = crate::camera::look_at(eye, c, Vec3::Y);
+        let proj = crate::camera::orthographic(-r, r, -r, r, 0.1, r * 4.0 + 8.0);
+        proj * view
+    }
+
+    fn u(&self, p: &WebGlProgram, name: &str) -> Option<web_sys::WebGlUniformLocation> {
+        self.gl.get_uniform_location(p, name)
+    }
+
+    pub fn render(&mut self, cam: &Camera, poses: &[f32], parts: &[f32], sheen: f32) {
+        let gl = &self.gl;
+        if self.index_count == 0 {
+            gl.clear_color(0.02, 0.025, 0.04, 1.0);
+            gl.clear(GL::COLOR_BUFFER_BIT);
+            return;
+        }
+        gl.active_texture(GL::TEXTURE2);
+        gl.bind_texture(GL::TEXTURE_2D, Some(&self.pose_tex));
+        unsafe {
+            let _ = gl.tex_sub_image_2d_with_i32_and_i32_and_u32_and_type_and_opt_array_buffer_view(
+                GL::TEXTURE_2D, 0, 0, 0, 3, self.pose_rows, GL::RGBA, GL::FLOAT,
+                Some(&js_sys::Float32Array::view(poses)),
+            );
+        }
+        let lvp = self.light_vp(cam.bmin, cam.bmax);
+        gl.enable(GL::DEPTH_TEST);
+        gl.depth_func(GL::LEQUAL);
+        gl.disable(GL::CULL_FACE);
+
+        // 1. Shadow map.
+        gl.bind_framebuffer(GL::FRAMEBUFFER, Some(&self.shadow_fb));
+        gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
+        gl.depth_mask(true);
+        gl.clear(GL::DEPTH_BUFFER_BIT);
+        gl.enable(GL::POLYGON_OFFSET_FILL);
+        gl.polygon_offset(2.0, 4.0);
+        gl.use_program(Some(&self.depth));
+        gl.active_texture(GL::TEXTURE2);
+        gl.bind_texture(GL::TEXTURE_2D, Some(&self.pose_tex));
+        gl.uniform1i(self.u(&self.depth, "uPose").as_ref(), 2);
+        gl.uniform_matrix4fv_with_f32_array(self.u(&self.depth, "uVP").as_ref(), false, &lvp.to_cols_array());
+        gl.uniform_matrix4fv_with_f32_array(self.u(&self.depth, "uLightVP").as_ref(), false, &lvp.to_cols_array());
+        gl.bind_vertex_array(Some(&self.piece_vao));
+        gl.draw_elements_with_i32(GL::TRIANGLES, self.index_count, GL::UNSIGNED_INT, 0);
+        gl.disable(GL::POLYGON_OFFSET_FILL);
+
+        // 2. Main pass.
+        gl.bind_framebuffer(GL::FRAMEBUFFER, None);
+        gl.viewport(0, 0, cam.vw as i32, cam.vh as i32);
+        gl.clear_color(0.02, 0.025, 0.04, 1.0);
+        gl.clear(GL::COLOR_BUFFER_BIT | GL::DEPTH_BUFFER_BIT);
+        gl.active_texture(GL::TEXTURE0);
+        gl.bind_texture(GL::TEXTURE_2D, Some(&self.img_tex));
+        gl.active_texture(GL::TEXTURE1);
+        gl.bind_texture(GL::TEXTURE_2D, Some(&self.shadow_tex));
+        let texel = 1.0 / SHADOW_SIZE as f32;
+        let vp = cam.vp.to_cols_array();
+        let lvpa = lvp.to_cols_array();
+
+        // Table.
+        let t = &self.table;
+        gl.use_program(Some(t));
+        gl.uniform_matrix4fv_with_f32_array(self.u(t, "uVP").as_ref(), false, &vp);
+        gl.uniform_matrix4fv_with_f32_array(self.u(t, "uLightVP").as_ref(), false, &lvpa);
+        gl.uniform1i(self.u(t, "uImg").as_ref(), 0);
+        gl.uniform1i(self.u(t, "uShadow").as_ref(), 1);
+        gl.uniform1f(self.u(t, "uTexel").as_ref(), texel);
+        gl.uniform2f(self.u(t, "uBoard").as_ref(), self.board.x, self.board.y);
+        let c = (cam.bmin + cam.bmax) * 0.5;
+        gl.uniform2f(self.u(t, "uCenter").as_ref(), c.x, c.y);
+        gl.uniform1f(self.u(t, "uRadius").as_ref(), (cam.bmax - cam.bmin).length() * 0.5);
+        gl.uniform1f(self.u(t, "uGhost").as_ref(), self.ghost);
+        gl.bind_vertex_array(Some(&self.table_vao));
+        gl.draw_arrays(GL::TRIANGLES, 0, 6);
+
+        // Pieces.
+        let p = &self.piece;
+        gl.use_program(Some(p));
+        gl.uniform_matrix4fv_with_f32_array(self.u(p, "uVP").as_ref(), false, &vp);
+        gl.uniform_matrix4fv_with_f32_array(self.u(p, "uLightVP").as_ref(), false, &lvpa);
+        gl.uniform1i(self.u(p, "uImg").as_ref(), 0);
+        gl.uniform1i(self.u(p, "uShadow").as_ref(), 1);
+        gl.uniform1i(self.u(p, "uPose").as_ref(), 2);
+        gl.uniform1f(self.u(p, "uTexel").as_ref(), texel);
+        gl.uniform3f(self.u(p, "uEye").as_ref(), cam.eye.x, cam.eye.y, cam.eye.z);
+        gl.uniform3f(self.u(p, "uLight").as_ref(), self.light_dir.x, self.light_dir.y, self.light_dir.z);
+        gl.uniform1f(self.u(p, "uSheen").as_ref(), sheen);
+        gl.bind_vertex_array(Some(&self.piece_vao));
+        gl.draw_elements_with_i32(GL::TRIANGLES, self.index_count, GL::UNSIGNED_INT, 0);
+
+        // Particles.
+        let n = parts.len() / INST_FLOATS;
+        if n > 0 {
+            let pp = &self.part;
+            gl.use_program(Some(pp));
+            gl.uniform_matrix4fv_with_f32_array(self.u(pp, "uVP").as_ref(), false, &vp);
+            let right = cam.view.row(0).truncate();
+            let up = cam.view.row(1).truncate();
+            gl.uniform3f(self.u(pp, "uRight").as_ref(), right.x, right.y, right.z);
+            gl.uniform3f(self.u(pp, "uUp").as_ref(), up.x, up.y, up.z);
+            gl.bind_vertex_array(Some(&self.part_vao));
+            gl.bind_buffer(GL::ARRAY_BUFFER, Some(&self.part_inst));
+            unsafe {
+                gl.buffer_data_with_array_buffer_view(GL::ARRAY_BUFFER, &js_sys::Float32Array::view(parts), GL::DYNAMIC_DRAW);
+            }
+            gl.enable(GL::BLEND);
+            gl.blend_func(GL::ONE, GL::ONE_MINUS_SRC_ALPHA);
+            gl.depth_mask(false);
+            gl.draw_arrays_instanced(GL::TRIANGLES, 0, 6, n as i32);
+            gl.depth_mask(true);
+            gl.disable(GL::BLEND);
+        }
+        gl.bind_vertex_array(None);
+    }
+}

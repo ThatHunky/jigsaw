@@ -1,0 +1,834 @@
+//! Puzzle state and physics: floating loose pieces, drag with 3D tilt, snapping,
+//! landing impacts, combos. Pure logic, no web APIs, so it runs under `cargo test`.
+
+use crate::geom::{Cuts, THICKNESS, point_in_polygon};
+use crate::particles::Particles;
+use crate::rng::Rng;
+use glam::{Quat, Vec2, Vec3};
+
+pub const FLOAT_Z: f32 = 0.2;
+pub const LIFT_Z: f32 = 0.65;
+const SNAP_TOL: f32 = 0.3;
+const MAGNET: f32 = 0.55;
+pub const COMBO_WINDOW: f32 = 3.0;
+pub const BOARD: usize = 0;
+
+pub mod ev {
+    pub const PICKUP: f32 = 1.0; // a = group size
+    pub const DROP: f32 = 2.0; // a = throw speed
+    pub const SNAP: f32 = 3.0; // a = combo, b = group size after, c = 1 if onto the board
+    pub const IMPACT: f32 = 4.0; // a = intensity 0..1, b = pieces landing
+    pub const MAGNET: f32 = 5.0;
+    pub const EDGE_DONE: f32 = 6.0;
+    pub const COMPLETE: f32 = 7.0; // a = seconds, b = best combo
+    pub const PROGRESS: f32 = 8.0; // a = placed, b = total
+}
+/// type, a, b, c, world x, y, z
+pub const EV_FLOATS: usize = 7;
+/// Floats per piece pose: pos(3) scale, quat(4), glow lift pad pad.
+pub const POSE_FLOATS: usize = 12;
+
+pub struct Piece {
+    pub col: usize,
+    pub row: usize,
+    pub center: Vec2,
+    pub outline: Vec<Vec2>,
+    half: Vec2,
+    pub group: usize,
+    pub border: bool,
+    pub glow: f32,
+    voff: Vec3,
+    vvel: Vec3,
+    vtilt: Vec2,
+    vtilt_v: Vec2,
+    landing: u32,
+}
+
+pub struct Group {
+    pub members: Vec<usize>,
+    pub alive: bool,
+    pub locked: bool,
+    anchor: Vec2,
+    pub offset: Vec2,
+    vel: Vec2,
+    z: f32,
+    zv: f32,
+    zbias: f32,
+    tilt: Vec2,
+    tilt_v: Vec2,
+    rank: u32,
+    phase: f32,
+}
+
+struct Drag {
+    group: usize,
+    grab: Vec2,
+    target: Vec2,
+    vel: Vec2,
+    magnet: Option<usize>,
+}
+
+struct Landing {
+    batch: u32,
+    emitted: bool,
+    age: f32,
+    size: usize,
+}
+
+pub struct Sim {
+    pub cuts: Cuts,
+    pub pieces: Vec<Piece>,
+    pub groups: Vec<Group>,
+    pub w: f32,
+    pub h: f32,
+    pub bmin: Vec2,
+    pub bmax: Vec2,
+    drag: Option<Drag>,
+    pub time: f32,
+    pub elapsed: f32,
+    pub started: bool,
+    pub complete: bool,
+    pub complete_t: f32,
+    pub combo: u32,
+    pub best_combo: u32,
+    last_snap: f32,
+    pub events: Vec<f32>,
+    edge_done: bool,
+    border_total: usize,
+    rank_counter: u32,
+    batch_counter: u32,
+    landings: Vec<Landing>,
+    pub particles: Particles,
+    pub sheen: f32,
+    confetti_done: bool,
+    /// Camera position: lifted pieces are matched by where they appear, not by
+    /// their raw xy, so a drop lands where the player saw it.
+    pub eye: Vec3,
+}
+
+fn spring(x: &mut f32, v: &mut f32, target: f32, omega: f32, zeta: f32, dt: f32) {
+    let a = -omega * omega * (*x - target) - 2.0 * zeta * omega * *v;
+    *v += a * dt;
+    *x += *v * dt;
+}
+
+fn spring2(x: &mut Vec2, v: &mut Vec2, target: Vec2, omega: f32, zeta: f32, dt: f32) {
+    spring(&mut x.x, &mut v.x, target.x, omega, zeta, dt);
+    spring(&mut x.y, &mut v.y, target.y, omega, zeta, dt);
+}
+
+impl Sim {
+    /// `ch` is the cell height relative to a cell width of 1.0.
+    pub fn new(cols: usize, rows: usize, ch: f32, seed: u64, view_aspect: f32) -> Sim {
+        let mut rng = Rng::new(seed);
+        let cuts = Cuts::new(cols, rows, 1.0, ch, &mut rng);
+        let mut pieces = Vec::with_capacity(cols * rows);
+        let mut groups = vec![Group::new(vec![], Vec2::new(cuts.width() * 0.5, cuts.height() * 0.5), 0.0)];
+        groups[BOARD].locked = true;
+        for r in 0..rows {
+            for c in 0..cols {
+                let center = cuts.center(c, r);
+                let outline: Vec<Vec2> = cuts.outline(c, r).iter().map(|p| *p - center).collect();
+                let half = outline.iter().fold(Vec2::ZERO, |m, p| m.max(p.abs()));
+                let i = pieces.len();
+                pieces.push(Piece {
+                    col: c,
+                    row: r,
+                    center,
+                    outline,
+                    half,
+                    group: i + 1,
+                    border: c == 0 || r == 0 || c == cols - 1 || r == rows - 1,
+                    glow: 0.0,
+                    voff: Vec3::ZERO,
+                    vvel: Vec3::ZERO,
+                    vtilt: Vec2::ZERO,
+                    vtilt_v: Vec2::ZERO,
+                    landing: 0,
+                });
+                groups.push(Group::new(vec![i], center, rng.range(0.0, 6.283)));
+            }
+        }
+        let border_total = pieces.iter().filter(|p| p.border).count();
+        let (w, h) = (cuts.width(), cuts.height());
+        let mut sim = Sim {
+            cuts,
+            pieces,
+            groups,
+            w,
+            h,
+            bmin: Vec2::ZERO,
+            bmax: Vec2::new(w, h),
+            drag: None,
+            time: 0.0,
+            elapsed: 0.0,
+            started: false,
+            complete: false,
+            complete_t: 0.0,
+            combo: 0,
+            best_combo: 0,
+            last_snap: -100.0,
+            events: Vec::new(),
+            edge_done: false,
+            border_total,
+            rank_counter: 0,
+            batch_counter: 0,
+            landings: Vec::new(),
+            particles: Particles::new(),
+            sheen: -10.0,
+            confetti_done: false,
+            eye: Vec3::new(w * 0.5, h * 0.5, 1.0e5),
+        };
+        sim.layout(view_aspect, &mut rng);
+        for g in sim.groups.iter_mut().skip(1) {
+            g.z = FLOAT_Z;
+        }
+        sim
+    }
+
+    /// Scatter loose pieces beside the board: below it on portrait screens,
+    /// left and right of it on landscape ones.
+    fn layout(&mut self, view_aspect: f32, rng: &mut Rng) {
+        let n = self.pieces.len();
+        let (w, h) = (self.w, self.h);
+        let p = 1.22 * self.cuts.ch.max(1.0);
+        let gap = 0.7;
+        let mut slots = Vec::new();
+        if view_aspect < 1.1 {
+            let (x0, x1) = (-0.3, w + 0.3);
+            let cols = ((x1 - x0) / p).floor().max(1.0) as usize;
+            let rows = n.div_ceil(cols);
+            let px = (x1 - x0) / cols as f32;
+            for k in 0..rows * cols {
+                slots.push(Vec2::new(x0 + ((k % cols) as f32 + 0.5) * px, -gap - ((k / cols) as f32 + 0.5) * p));
+            }
+            self.bmin = Vec2::new(x0 - 0.25, -gap - rows as f32 * p - 0.25);
+            self.bmax = Vec2::new(x1 + 0.25, h + 0.35);
+        } else {
+            let (y0, y1) = (-0.3, h + 0.3);
+            let rows = ((y1 - y0) / p).floor().max(1.0) as usize;
+            let total = n.div_ceil(rows);
+            let left = total.div_ceil(2);
+            let right = total - left;
+            let py = (y1 - y0) / rows as f32;
+            for k in 0..rows * total {
+                let (col, row) = (k / rows, k % rows);
+                let y = y1 - (row as f32 + 0.5) * py;
+                let x = if col < left {
+                    -gap - (col as f32 + 0.5) * p
+                } else {
+                    w + gap + ((col - left) as f32 + 0.5) * p
+                };
+                slots.push(Vec2::new(x, y));
+            }
+            self.bmin = Vec2::new(-gap - left as f32 * p - 0.25, y0 - 0.25);
+            self.bmax = Vec2::new(w + gap + right as f32 * p + 0.25, y1 + 0.25);
+        }
+        rng.shuffle(&mut slots);
+        for i in 0..n {
+            let s = slots[i] + Vec2::new(rng.range(-0.1, 0.1), rng.range(-0.1, 0.1));
+            let g = self.pieces[i].group;
+            self.groups[g].offset = s - self.pieces[i].center;
+        }
+    }
+
+    pub fn total(&self) -> usize {
+        self.pieces.len()
+    }
+    pub fn placed(&self) -> usize {
+        self.groups[BOARD].members.len()
+    }
+    pub fn dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+    /// 0..1 of the combo window left, 0 when no combo is running.
+    pub fn combo_meter(&self) -> f32 {
+        if self.combo < 2 {
+            return 0.0;
+        }
+        (1.0 - (self.time - self.last_snap) / COMBO_WINDOW).max(0.0)
+    }
+
+    fn emit(&mut self, t: f32, a: f32, b: f32, c: f32, p: Vec3) {
+        self.events.extend_from_slice(&[t, a, b, c, p.x, p.y, p.z]);
+    }
+
+    pub fn piece_pose(&self, i: usize) -> (Vec3, Quat) {
+        let p = &self.pieces[i];
+        let g = &self.groups[p.group];
+        let q = Quat::from_scaled_axis(Vec3::new(g.tilt.x, g.tilt.y, 0.0));
+        let rel = (p.center - g.anchor).extend(0.0);
+        let pivot = (g.anchor + g.offset).extend(g.z + g.zbias);
+        let pos = pivot + q * rel + p.voff;
+        let rot = q * Quat::from_scaled_axis(Vec3::new(p.vtilt.x, p.vtilt.y, 0.0));
+        (pos, rot)
+    }
+
+    fn group_center(&self, g: usize) -> Vec3 {
+        let gr = &self.groups[g];
+        let n = gr.members.len().max(1) as f32;
+        gr.members.iter().map(|&m| self.piece_pose(m).0).sum::<Vec3>() / n
+    }
+
+    /// Topmost loose group under a ray, and the hit point on that piece's top.
+    pub fn pick(&self, ro: Vec3, rd: Vec3) -> Option<(usize, Vec2)> {
+        if rd.z.abs() < 1e-6 {
+            return None;
+        }
+        let mut best: Option<(f32, usize, Vec2)> = None;
+        let mut near: Option<(f32, usize, Vec2)> = None;
+        for (gi, g) in self.groups.iter().enumerate() {
+            if !g.alive || g.locked {
+                continue;
+            }
+            for &m in &g.members {
+                let (pos, _) = self.piece_pose(m);
+                let zt = pos.z + THICKNESS;
+                let hit = ro + rd * ((zt - ro.z) / rd.z);
+                let local = hit.truncate() - pos.truncate();
+                let p = &self.pieces[m];
+                if local.x.abs() <= p.half.x
+                    && local.y.abs() <= p.half.y
+                    && point_in_polygon(local, &p.outline)
+                    && best.is_none_or(|b| zt > b.0)
+                {
+                    best = Some((zt, gi, hit.truncate()));
+                }
+                // Fat-finger fallback: closest centre within reach.
+                let d = local.length();
+                if d < 0.6 && near.is_none_or(|n| d < n.0) {
+                    near = Some((d, gi, hit.truncate()));
+                }
+            }
+        }
+        best.or(near).map(|(_, g, h)| (g, h))
+    }
+
+    pub fn begin_drag(&mut self, g: usize, hit: Vec2) {
+        if self.complete || g == BOARD || !self.groups[g].alive {
+            return;
+        }
+        self.started = true;
+        self.rank_counter += 1;
+        let gr = &mut self.groups[g];
+        gr.rank = self.rank_counter;
+        gr.vel = Vec2::ZERO;
+        let off = gr.offset;
+        let size = gr.members.len() as f32;
+        self.drag = Some(Drag { group: g, grab: hit - off, target: off, vel: Vec2::ZERO, magnet: None });
+        let c = self.group_center(g);
+        self.emit(ev::PICKUP, size, 0.0, 0.0, c);
+    }
+
+    /// Finger ray while dragging; the piece rides on the lift plane under it.
+    pub fn drag_to(&mut self, ro: Vec3, rd: Vec3) {
+        if let Some(d) = &mut self.drag {
+            if rd.z.abs() < 1e-6 {
+                return;
+            }
+            let zt = LIFT_Z + THICKNESS;
+            let f = ro + rd * ((zt - ro.z) / rd.z);
+            d.target = f.truncate() - d.grab;
+        }
+    }
+
+    pub fn end_drag(&mut self) {
+        let Some(d) = self.drag.take() else { return };
+        let g = d.group;
+        if let Some((target, into, _)) = self.find_snap(g, SNAP_TOL) {
+            self.snap(g, target, into);
+        } else {
+            let v = d.vel.clamp_length_max(7.0);
+            self.groups[g].vel = v * 0.6;
+            let c = self.group_center(g);
+            self.emit(ev::DROP, v.length(), 0.0, 0.0, c);
+        }
+    }
+
+    /// Where group `g` appears to sit on the table: its pivot projected along
+    /// the view ray down to z = 0, as a board offset.
+    fn table_offset(&self, g: usize) -> Vec2 {
+        let gr = &self.groups[g];
+        let pivot = (gr.anchor + gr.offset).extend(gr.z + gr.zbias);
+        let d = pivot - self.eye;
+        if pivot.z <= 1e-4 || d.z > -1e-6 {
+            return gr.offset;
+        }
+        (self.eye + d * (-self.eye.z / d.z)).truncate() - gr.anchor
+    }
+
+    /// Debug: (apparent offset from home, raw offset, z) of piece `i`'s group.
+    pub fn debug_offsets(&self, i: usize) -> [f32; 5] {
+        let g = self.pieces[i].group;
+        let t = self.table_offset(g);
+        let o = self.groups[g].offset;
+        [t.x, t.y, o.x, o.y, self.groups[g].z]
+    }
+
+    /// Inverse of `table_offset` at the group's current height.
+    fn lifted_offset(&self, g: usize, table: Vec2) -> Vec2 {
+        let gr = &self.groups[g];
+        let b = (gr.anchor + table).extend(0.0);
+        let d = b - self.eye;
+        if d.z > -1e-6 {
+            return table;
+        }
+        let z = gr.z + gr.zbias;
+        (self.eye + d * ((z - self.eye.z) / d.z)).truncate() - gr.anchor
+    }
+
+    /// Closest snap for group `g`: (target offset, group to join, distance).
+    fn find_snap(&self, g: usize, tol: f32) -> Option<(Vec2, usize, f32)> {
+        let og = self.table_offset(g);
+        let mut best: Option<(Vec2, usize, f32)> = None;
+        let d0 = og.length();
+        if d0 < tol {
+            best = Some((Vec2::ZERO, BOARD, d0));
+        }
+        let (cols, rows) = (self.cuts.cols as i32, self.cuts.rows as i32);
+        for &m in &self.groups[g].members {
+            let (c, r) = (self.pieces[m].col as i32, self.pieces[m].row as i32);
+            for (dc, dr) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let (nc, nr) = (c + dc, r + dr);
+                if nc < 0 || nr < 0 || nc >= cols || nr >= rows {
+                    continue;
+                }
+                let h = self.pieces[(nr * cols + nc) as usize].group;
+                if h == g {
+                    continue;
+                }
+                let d = (og - self.table_offset(h)).length();
+                if d < tol && best.is_none_or(|b| d < b.2) {
+                    best = Some((self.groups[h].offset, h, d));
+                }
+            }
+        }
+        best
+    }
+
+    fn snap(&mut self, g: usize, target: Vec2, into: usize) {
+        let members = std::mem::take(&mut self.groups[g].members);
+        let before: Vec<(Vec3, Quat)> = members.iter().map(|&m| self.piece_pose(m)).collect();
+        self.groups[g].alive = false;
+        self.groups[g].offset = target;
+        self.batch_counter += 1;
+        let batch = self.batch_counter;
+        for &m in &members {
+            self.pieces[m].group = into;
+            self.groups[into].members.push(m);
+        }
+        // Keep every piece exactly where it was on screen; per-piece springs then
+        // slide it home and drop it, so the snap reads as a physical landing.
+        let mut c = Vec3::ZERO;
+        for (k, &m) in members.iter().enumerate() {
+            self.pieces[m].voff = Vec3::ZERO;
+            self.pieces[m].vtilt = Vec2::ZERO;
+            let (after, rot_after) = self.piece_pose(m);
+            c += after / members.len() as f32;
+            let residual = (rot_after.inverse() * before[k].1).to_scaled_axis();
+            let p = &mut self.pieces[m];
+            p.voff = before[k].0 - after;
+            p.vtilt = Vec2::new(residual.x, residual.y);
+            p.landing = batch;
+            p.glow = 1.0;
+        }
+        self.landings.push(Landing { batch, emitted: false, age: 0.0, size: members.len() });
+
+        self.combo = if self.time - self.last_snap < COMBO_WINDOW { self.combo + 1 } else { 1 };
+        self.last_snap = self.time;
+        self.best_combo = self.best_combo.max(self.combo);
+
+        let size = self.groups[into].members.len() as f32;
+        self.emit(ev::SNAP, self.combo as f32, size, if into == BOARD { 1.0 } else { 0.0 }, c);
+        let warm = [1.0, 0.82, 0.45];
+        self.particles.sparks(c + Vec3::Z * 0.1, 10 + 3 * self.combo.min(6) as usize, warm, 2.2);
+
+        if into == BOARD {
+            let placed = self.placed();
+            let total = self.total();
+            self.emit(ev::PROGRESS, placed as f32, total as f32, 0.0, c);
+            if !self.edge_done {
+                let border_placed =
+                    self.groups[BOARD].members.iter().filter(|&&m| self.pieces[m].border).count();
+                if border_placed == self.border_total {
+                    self.edge_done = true;
+                    self.emit(ev::EDGE_DONE, 0.0, 0.0, 0.0, c);
+                }
+            }
+            if placed == total {
+                self.complete = true;
+                self.complete_t = 0.0;
+                let center = Vec3::new(self.w * 0.5, self.h * 0.5, 0.0);
+                self.emit(ev::COMPLETE, self.elapsed, self.best_combo as f32, 0.0, center);
+            }
+        }
+    }
+
+    /// Advances by `dt` seconds in fixed substeps of at most 1/120 s, so the
+    /// stiff springs stay stable even when a slow device drops frames.
+    pub fn update(&mut self, dt: f32) {
+        let dt = dt.clamp(0.0, 0.05);
+        let n = (dt * 120.0).ceil().max(1.0) as usize;
+        for _ in 0..n {
+            self.step(dt / n as f32);
+        }
+    }
+
+    fn step(&mut self, dt: f32) {
+        self.time += dt;
+        if self.started && !self.complete {
+            self.elapsed += dt;
+        }
+        if self.complete {
+            self.complete_t += dt;
+            if self.complete_t > 0.35 && !self.confetti_done {
+                self.confetti_done = true;
+                let c = Vec3::new(self.w * 0.5, self.h * 0.5, 0.2);
+                let spread = self.w.max(self.h) * 0.35;
+                self.particles.confetti(c, spread, 140);
+            }
+            let t = (self.complete_t - 0.6) / 1.4;
+            self.sheen = if (0.0..1.2).contains(&t) { -0.3 + t * 1.6 } else { -10.0 };
+        }
+
+        // Draw order among loose groups -> tiny height bias, so overlaps never z-fight.
+        let mut loose: Vec<usize> =
+            (1..self.groups.len()).filter(|&g| self.groups[g].alive && !self.groups[g].locked).collect();
+        loose.sort_by_key(|&g| self.groups[g].rank);
+        for (k, &g) in loose.iter().enumerate() {
+            self.groups[g].zbias = 0.004 * (k as f32).min(150.0);
+        }
+
+        for p in self.pieces.iter_mut() {
+            p.glow *= (-dt * 5.0).exp();
+        }
+
+        // Dragged group: follow the finger, magnet toward a nearby fit, tilt into the motion.
+        let mut drag_tilt = Vec2::ZERO;
+        let dragged = self.drag.as_ref().map(|d| d.group);
+        if let Some(g) = dragged {
+            let snap = self.find_snap(g, MAGNET);
+            let pull_to = snap.map(|(_, into, dist)| {
+                let eff = if into == BOARD { Vec2::ZERO } else { self.table_offset(into) };
+                (self.lifted_offset(g, eff), into, dist)
+            });
+            let d = self.drag.as_mut().unwrap();
+            let mut target = d.target;
+            let mut magnet_now = None;
+            if let Some((t, into, dist)) = pull_to {
+                let pull = 1.0 - dist / MAGNET;
+                target += (t - target) * 0.5 * pull;
+                magnet_now = Some(into);
+            }
+            let entered = magnet_now.is_some() && d.magnet != magnet_now;
+            d.magnet = magnet_now;
+            let gr = &mut self.groups[g];
+            let prev = gr.offset;
+            gr.offset += (target - gr.offset) * (1.0 - (-dt * 38.0).exp());
+            let v = if dt > 0.0 { (gr.offset - prev) / dt } else { Vec2::ZERO };
+            d.vel = d.vel.lerp(v, 1.0 - (-dt * 18.0).exp());
+            drag_tilt = Vec2::new(-d.vel.y, d.vel.x) * 0.055;
+            drag_tilt = drag_tilt.clamp_length_max(0.5);
+            if let Some(into) = magnet_now {
+                let glow_groups = [g, into];
+                for &gg in glow_groups.iter() {
+                    if gg == BOARD {
+                        continue;
+                    }
+                    for &m in &self.groups[gg].members {
+                        self.pieces[m].glow = self.pieces[m].glow.max(0.6);
+                    }
+                }
+            }
+            if entered {
+                let c = self.group_center(g);
+                self.emit(ev::MAGNET, 0.0, 0.0, 0.0, c);
+            }
+        }
+
+        // Group springs: float and bob when loose, lift when dragged, rest when placed.
+        let time = self.time;
+        let complete_t = if self.complete { self.complete_t } else { -1.0 };
+        // Presentation lift: high enough that the tilted board never dips into the table.
+        let present_z = 0.1 + 0.12 * self.h * 0.5 + 0.035 * self.w * 0.5;
+        for (gi, g) in self.groups.iter_mut().enumerate() {
+            if !g.alive {
+                continue;
+            }
+            let (z_t, tilt_t, zo, zz) = if g.locked {
+                if complete_t > 0.4 {
+                    let s = (complete_t - 0.4).min(1.0);
+                    (present_z * s, Vec2::new(0.09 * s + 0.02 * (time * 0.8).sin() * s, 0.03 * (time * 0.6).sin() * s), 6.0, 0.6)
+                } else {
+                    (0.0, Vec2::ZERO, 20.0, 1.0)
+                }
+            } else if Some(gi) == dragged {
+                (LIFT_Z, drag_tilt, 18.0, 0.6)
+            } else {
+                let bob = 0.025 * (time * 1.7 + g.phase).sin();
+                let idle = Vec2::new(0.04 * (time * 0.9 + g.phase).sin(), 0.04 * (time * 0.75 + g.phase * 1.3).cos());
+                (FLOAT_Z + bob, idle, 11.0, 0.5)
+            };
+            spring(&mut g.z, &mut g.zv, z_t, zo, zz, dt);
+            spring2(&mut g.tilt, &mut g.tilt_v, tilt_t, 15.0, 0.28, dt);
+            if !g.locked && Some(gi) != dragged {
+                g.offset += g.vel * dt;
+                g.vel *= (-dt * 2.4).exp();
+            }
+        }
+
+        self.separate(dt, dragged);
+
+        // Per-piece springs: slide home, drop, bounce, wobble.
+        let mut impacts: Vec<(u32, f32, Vec3)> = Vec::new();
+        for i in 0..self.pieces.len() {
+            let p = &mut self.pieces[i];
+            if p.voff == Vec3::ZERO && p.vvel == Vec3::ZERO && p.vtilt == Vec2::ZERO && p.vtilt_v == Vec2::ZERO {
+                continue;
+            }
+            spring(&mut p.voff.x, &mut p.vvel.x, 0.0, 24.0, 0.8, dt);
+            spring(&mut p.voff.y, &mut p.vvel.y, 0.0, 24.0, 0.8, dt);
+            spring(&mut p.voff.z, &mut p.vvel.z, 0.0, 30.0, 0.55, dt);
+            spring2(&mut p.vtilt, &mut p.vtilt_v, Vec2::ZERO, 22.0, 0.3, dt);
+            if p.landing != 0 && p.voff.z < 0.0 && p.vvel.z < 0.0 {
+                let speed = -p.vvel.z;
+                p.voff.z = 0.0;
+                p.vvel.z = speed * 0.3;
+                impacts.push((p.landing, (speed / 12.0).min(1.0), Vec3::ZERO));
+                if speed < 1.5 {
+                    p.landing = 0;
+                }
+            }
+            if p.voff.length_squared() < 1e-8 && p.vvel.length_squared() < 1e-6 && p.vtilt.length_squared() < 1e-8 && p.vtilt_v.length_squared() < 1e-6 {
+                p.voff = Vec3::ZERO;
+                p.vvel = Vec3::ZERO;
+                p.vtilt = Vec2::ZERO;
+                p.vtilt_v = Vec2::ZERO;
+                p.landing = 0;
+            }
+        }
+        for (batch, intensity, _) in impacts {
+            if let Some(l) = self.landings.iter_mut().find(|l| l.batch == batch && !l.emitted) {
+                l.emitted = true;
+                let size = l.size;
+                let members: Vec<usize> =
+                    self.pieces.iter().enumerate().filter(|(_, p)| p.landing == batch).map(|(i, _)| i).collect();
+                let c = if members.is_empty() {
+                    Vec3::new(self.w * 0.5, self.h * 0.5, 0.0)
+                } else {
+                    members.iter().map(|&m| self.piece_pose(m).0).sum::<Vec3>() / members.len() as f32
+                };
+                self.emit(ev::IMPACT, intensity, size as f32, 0.0, c);
+                self.particles.dust(c.truncate().extend(0.0), 9, 0.45);
+            }
+        }
+        for l in self.landings.iter_mut() {
+            l.age += dt;
+        }
+        self.landings.retain(|l| l.age < 1.0);
+
+        self.particles.update(dt);
+    }
+
+    /// Loose pieces push each other apart so the scatter stays readable, and
+    /// soft walls keep them inside the play area.
+    fn separate(&mut self, dt: f32, dragged: Option<usize>) {
+        let r = 1.02 * self.cuts.ch.max(1.0);
+        let pos: Vec<(usize, Vec2)> = self
+            .pieces
+            .iter()
+            .filter(|p| !self.groups[p.group].locked)
+            .map(|p| (p.group, p.center + self.groups[p.group].offset))
+            .collect();
+        let mut acc = vec![Vec2::ZERO; self.groups.len()];
+        for i in 0..pos.len() {
+            for j in (i + 1)..pos.len() {
+                let (gi, pi) = pos[i];
+                let (gj, pj) = pos[j];
+                if gi == gj {
+                    continue;
+                }
+                let d = pi - pj;
+                let l2 = d.length_squared();
+                if l2 >= r * r {
+                    continue;
+                }
+                let l = l2.sqrt();
+                let dir = if l > 1e-4 { d / l } else { Vec2::new(((i * 7 + j) % 3) as f32 - 1.0, 1.0).normalize() };
+                let f = dir * (r - l) * 16.0;
+                acc[gi] += f;
+                acc[gj] -= f;
+            }
+        }
+        let (bmin, bmax) = (self.bmin + Vec2::splat(0.45), self.bmax - Vec2::splat(0.45));
+        for (gi, g) in self.groups.iter_mut().enumerate() {
+            if !g.alive || g.locked || Some(gi) == dragged {
+                continue;
+            }
+            let mass = (g.members.len() as f32).sqrt();
+            let mut a = acc[gi] / mass;
+            for &m in &g.members {
+                let p = self.pieces[m].center + g.offset;
+                a += (bmin - p).max(Vec2::ZERO) * 30.0 - (p - bmax).max(Vec2::ZERO) * 30.0;
+            }
+            g.vel += a * dt;
+        }
+    }
+
+    pub fn write_poses(&self, out: &mut Vec<f32>) {
+        out.clear();
+        for i in 0..self.pieces.len() {
+            let (pos, q) = self.piece_pose(i);
+            let lift = if self.groups[self.pieces[i].group].locked { 0.0 } else { 1.0 };
+            out.extend_from_slice(&[pos.x, pos.y, pos.z, 1.0, q.x, q.y, q.z, q.w, self.pieces[i].glow, lift, 0.0, 0.0]);
+        }
+    }
+
+    /// Moves a group to an exact offset (tests and debugging).
+    pub fn place_group(&mut self, g: usize, offset: Vec2) {
+        self.groups[g].offset = offset;
+    }
+}
+
+impl Group {
+    fn new(members: Vec<usize>, anchor: Vec2, phase: f32) -> Group {
+        Group {
+            members,
+            alive: true,
+            locked: false,
+            anchor,
+            offset: Vec2::ZERO,
+            vel: Vec2::ZERO,
+            z: 0.0,
+            zv: 0.0,
+            zbias: 0.0,
+            tilt: Vec2::ZERO,
+            tilt_v: Vec2::ZERO,
+            rank: 0,
+            phase,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn drop_at(sim: &mut Sim, g: usize, offset: Vec2) {
+        sim.begin_drag(g, sim.groups[g].offset);
+        sim.place_group(g, offset);
+        sim.end_drag();
+    }
+
+    #[test]
+    fn piece_near_home_locks_to_board() {
+        let mut sim = Sim::new(3, 2, 1.0, 1, 0.5);
+        let g = sim.pieces[0].group;
+        drop_at(&mut sim, g, Vec2::new(0.1, -0.12));
+        assert_eq!(sim.pieces[0].group, BOARD);
+        assert_eq!(sim.placed(), 1);
+        assert!(sim.events.chunks(EV_FLOATS).any(|e| e[0] == ev::SNAP));
+    }
+
+    #[test]
+    fn far_piece_does_not_snap() {
+        let mut sim = Sim::new(3, 2, 1.0, 1, 0.5);
+        let g = sim.pieces[0].group;
+        drop_at(&mut sim, g, Vec2::new(2.0, -3.0));
+        assert_ne!(sim.pieces[0].group, BOARD);
+    }
+
+    #[test]
+    fn neighbours_merge_off_board() {
+        let mut sim = Sim::new(3, 2, 1.0, 1, 0.5);
+        let (ga, gb) = (sim.pieces[0].group, sim.pieces[1].group);
+        sim.place_group(ga, Vec2::new(5.0, 5.0));
+        drop_at(&mut sim, gb, Vec2::new(5.1, 4.9));
+        assert_eq!(sim.pieces[0].group, sim.pieces[1].group);
+        assert_eq!(sim.groups[ga].members.len(), 2);
+        assert_eq!(sim.groups[ga].offset, Vec2::new(5.0, 5.0));
+    }
+
+    #[test]
+    fn completing_emits_complete_and_combo() {
+        let mut sim = Sim::new(2, 2, 1.0, 9, 0.5);
+        for i in 0..4 {
+            let g = sim.pieces[i].group;
+            drop_at(&mut sim, g, Vec2::new(0.05, 0.05));
+            sim.update(0.1);
+        }
+        assert!(sim.complete);
+        assert_eq!(sim.best_combo, 4);
+        let kinds: Vec<f32> = sim.events.chunks(EV_FLOATS).map(|e| e[0]).collect();
+        assert!(kinds.contains(&ev::EDGE_DONE));
+        assert!(kinds.contains(&ev::COMPLETE));
+    }
+
+    #[test]
+    fn snapped_piece_lands_with_one_impact() {
+        let mut sim = Sim::new(3, 2, 1.0, 1, 0.5);
+        let g = sim.pieces[2].group;
+        sim.begin_drag(g, Vec2::ZERO);
+        for _ in 0..30 {
+            sim.update(1.0 / 60.0); // let it lift
+        }
+        sim.place_group(g, Vec2::new(0.05, 0.0));
+        sim.end_drag();
+        sim.events.clear();
+        for _ in 0..60 {
+            sim.update(1.0 / 60.0);
+        }
+        let impacts = sim.events.chunks(EV_FLOATS).filter(|e| e[0] == ev::IMPACT).count();
+        assert_eq!(impacts, 1);
+        let (pos, _) = sim.piece_pose(2);
+        assert!(pos.z.abs() < 0.01, "piece should rest on the board, z = {}", pos.z);
+    }
+
+    #[test]
+    fn lifted_piece_snaps_where_it_appears() {
+        let mut sim = Sim::new(3, 2, 1.0, 1, 0.5);
+        sim.eye = Vec3::new(1.5, -7.0, 8.0);
+        let g = sim.pieces[0].group;
+        let at = sim.pieces[0].center + sim.groups[g].offset;
+        sim.begin_drag(g, at);
+        for _ in 0..60 {
+            sim.update(1.0 / 60.0);
+        }
+        assert!(sim.groups[g].z > LIFT_Z * 0.9);
+        let looks_home = sim.lifted_offset(g, Vec2::ZERO);
+        assert!(looks_home.length() > SNAP_TOL, "parallax should matter at this angle");
+        sim.place_group(g, looks_home);
+        sim.end_drag();
+        assert_eq!(sim.pieces[0].group, BOARD);
+    }
+
+    #[test]
+    fn springs_stay_finite_at_low_frame_rates() {
+        let mut sim = Sim::new(3, 3, 1.0, 5, 0.5);
+        for i in 0..9 {
+            let g = sim.pieces[i].group;
+            drop_at(&mut sim, g, Vec2::new(0.02, -0.03));
+            for _ in 0..5 {
+                sim.update(0.05); // 20 fps with clamped frames
+            }
+        }
+        assert!(sim.complete);
+        for _ in 0..200 {
+            sim.update(0.05);
+        }
+        for i in 0..9 {
+            let (p, q) = sim.piece_pose(i);
+            assert!(p.is_finite() && q.is_finite(), "piece {i} went non-finite: {p:?}");
+            assert!(p.z.abs() < 1.0, "piece {i} flew off: {p:?}");
+        }
+    }
+
+    #[test]
+    fn same_seed_same_layout() {
+        let a = Sim::new(4, 3, 0.9, 77, 0.5);
+        let b = Sim::new(4, 3, 0.9, 77, 0.5);
+        for i in 0..12 {
+            assert_eq!(a.groups[a.pieces[i].group].offset, b.groups[b.pieces[i].group].offset);
+        }
+    }
+}

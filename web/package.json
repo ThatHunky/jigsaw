@@ -1,0 +1,17 @@
+{
+  "name": "jigsaw-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "wasm": "../scripts/build-wasm.sh",
+    "dev": "vite",
+    "build": "../scripts/build-wasm.sh && tsc --noEmit && vite build",
+    "preview": "vite preview --host"
+  },
+  "devDependencies": {
+    "binaryen": "^132.0.0",
+    "playwright-core": "^1.65.2",
+    "typescript": "^7.0.2",
+    "vite": "8.4.1"
+  }
+}

@@ -1,0 +1,20 @@
+# Proposed site block for /etc/caddy/Caddyfile (not applied yet).
+# Serves only the build output. CSP matches web/vite.config.ts preview headers.
+jigsaw.dobrovolskyi.com.ua {
+	encode zstd gzip
+	root * /home/thathunky/sites/jigsaw/dist
+	header {
+		-Server
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), interest-cohort=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	}
+	# Content-hashed by the build: immutable. The page must always be re-checked.
+	@immutable path /assets/*
+	header @immutable Cache-Control "public, max-age=31536000, immutable"
+	@fresh path / /index.html /sw.js /registerSW.js /manifest.webmanifest
+	header @fresh Cache-Control "no-cache"
+	file_server
+}

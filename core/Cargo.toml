@@ -1,0 +1,27 @@
+[package]
+name = "jigsaw-core"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "=0.2.130"
+js-sys = "0.3"
+glam = "0.34"
+earcut = "0.4"
+
+[dependencies.web-sys]
+version = "0.3"
+features = [
+  "HtmlCanvasElement", "WebGl2RenderingContext", "WebGlProgram", "WebGlShader",
+  "WebGlBuffer", "WebGlTexture", "WebGlFramebuffer", "WebGlUniformLocation",
+  "WebGlVertexArrayObject", "ImageBitmap", "WebGlContextAttributes",
+]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

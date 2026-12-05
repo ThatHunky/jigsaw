@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#05070d">
+  <meta name="description" content="A tactile 3D jigsaw puzzle you can play in your browser.">
+  <title>Jigsaw</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <canvas id="c" aria-label="Puzzle board"></canvas>
+
+  <div id="hud">
+    <div class="pill" id="timer">0:00</div>
+    <div class="pill progress"><span id="count">0 / 0</span><i><b id="bar"></b></i></div>
+    <div class="tools">
+      <button class="pill icon" id="snd" aria-label="Sound" aria-pressed="true">
+        <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none"/></svg>
+      </button>
+      <button class="pill icon" id="hap" aria-label="Vibration" aria-pressed="true">
+        <svg viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="18" rx="2"/><path class="on" d="M4 8v8M20 8v8M2 10v4M22 10v4" fill="none"/></svg>
+      </button>
+      <button class="pill icon" id="photo" aria-label="Use my photo">
+        <svg viewBox="0 0 24 24"><path d="M4 7h3l2-2h6l2 2h3v12H4z"/><circle cx="12" cy="13" r="3.5" fill="none"/></svg>
+      </button>
+      <button class="pill icon" id="new" aria-label="New puzzle">
+        <svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.05-4.95M19 4v4h-4" fill="none"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div id="combo" hidden>
+    <svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19"/><circle id="ring" cx="22" cy="22" r="19"/></svg>
+    <b id="comboN">×2</b>
+  </div>
+  <div id="fx"></div>
+  <div id="banner" hidden></div>
+  <div id="hint">Drag pieces onto the board</div>
+
+  <div id="card" hidden>
+    <h2>Solved!</h2>
+    <div class="stats">
+      <div><b id="sTime">0:00</b><span>time</span></div>
+      <div><b id="sCombo">×1</b><span>best combo</span></div>
+      <div><b id="sPieces">24</b><span>pieces</span></div>
+    </div>
+    <button class="primary" id="next">Next puzzle</button>
+    <div class="row">
+      <button id="again">Same size</button>
+      <button id="share">Share</button>
+    </div>
+  </div>
+
+  <input type="file" id="file" accept="image/*" hidden>
+  <div id="debug" hidden></div>
+  <div id="err" hidden></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
