@@ -8,12 +8,12 @@ importers:
 
   .:
     dependencies:
-      '@fontsource-variable/onest':
-        specifier: ^5.3.1
-        version: 5.3.1
-      '@fontsource-variable/unbounded':
+      '@fontsource-variable/roboto-flex':
         specifier: ^5.3.0
         version: 5.3.0
+      '@material/material-color-utilities':
+        specifier: ^0.4.0
+        version: 0.4.0
     devDependencies:
       binaryen:
         specifier: ^132.0.0
@@ -30,11 +30,11 @@ importers:
 
 packages:
 
-  '@fontsource-variable/onest@5.3.1':
-    resolution: {integrity: sha512-xaaw6G4HDB2/RczsWLD/2bnib4ykmQlTlBUN3GOEOiyErilZukQWVJG95h9zwAy0i8KY+QzDa+COPfqhI72Acw==}
+  '@fontsource-variable/roboto-flex@5.3.0':
+    resolution: {integrity: sha512-bOxckUy0qXNRjhV6e4pcHGSvptix4ZRD1uaj5Za8h+p3qrb2GL4U4TQdpVmPSy0SmqwldfD+JJqEKdF68EyiAw==}
 
-  '@fontsource-variable/unbounded@5.3.0':
-    resolution: {integrity: sha512-ea565Ncn4r7gPdBEHcmaF31V11hDfkL7b/JCklLobQbMfbu2ZZQrVWNgdeEFWFLqNh36yhieZWOgxdAnMTzrLg==}
+  '@material/material-color-utilities@0.4.0':
+    resolution: {integrity: sha512-dlq6VExJReb8dhjj3a/yTigr3ncNwoFmL5Iy2ENtbDX03EmNeOEdZ+vsaGrj7RTuO+mB7L58II4LCsl4NpM8uw==}
 
   '@oxc-project/types@0.160.0':
     resolution: {integrity: sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA==}
@@ -449,9 +449,9 @@ packages:
 
 snapshots:
 
-  '@fontsource-variable/onest@5.3.1': {}
+  '@fontsource-variable/roboto-flex@5.3.0': {}
 
-  '@fontsource-variable/unbounded@5.3.0': {}
+  '@material/material-color-utilities@0.4.0': {}
 
   '@oxc-project/types@0.160.0': {}
 

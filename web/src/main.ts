@@ -1,5 +1,3 @@
-import '@fontsource-variable/unbounded';
-import '@fontsource-variable/onest';
 import './style.css';
 import init, { Game } from './wasm/jigsaw_core.js';
 import { haptic, setHaptics } from './feel/haptics';
@@ -15,6 +13,7 @@ import { composeShare } from './share';
 import { initSync, login, logout, push, type SyncUser } from './sync';
 import { FrameSampler, configureStats, rendererName, statError, statEvent, statSolve, watchErrors } from './stats';
 import { closeStats, openStats, renderStats } from './statsPage';
+import { themeFrom, themeFromArgb } from './theme';
 
 // Event codes from core/src/sim.rs (`ev`).
 const EV = { PICKUP: 1, DROP: 2, SNAP: 3, IMPACT: 4, MAGNET: 5, EDGE: 6, COMPLETE: 7, PROGRESS: 8 } as const;
@@ -388,6 +387,7 @@ async function main() {
     $('combo').hidden = true;
     hideTip();
     renderMenu();
+    themeFrom(menuPic.key, menuPic.bitmap);
     applyGhost();
     applyInsets(0);
     game.load(menuPic.bitmap, MENU_PIECES, rand());
@@ -415,10 +415,22 @@ async function main() {
   /** Makes `key` the start screen's picture (shuffle, gallery). Older picks that finish
    *  loading late are dropped. */
   let pickGen = 0;
+  /** A picture can take a moment to arrive: after 250 ms, show the loading indicator. */
+  let loadingN = 0;
+  async function withLoading<T>(p: Promise<T>): Promise<T> {
+    loadingN++;
+    const timer = setTimeout(() => { if (loadingN) $('loading').hidden = false; }, 250);
+    try {
+      return await p;
+    } finally {
+      clearTimeout(timer);
+      if (--loadingN === 0) $('loading').hidden = true;
+    }
+  }
   async function pickPicture(key: string) {
     if (starting || busy || mode !== 'menu') return;
     const gen = ++pickGen;
-    const pic = await loadPicture(key);
+    const pic = await withLoading(loadPicture(key));
     if (!pic || gen !== pickGen || starting || mode !== 'menu') return;
     menuPic = pic;
     enterMenu(true);
@@ -439,6 +451,7 @@ async function main() {
     $('card').hidden = true;
     $('pool').hidden = true;
     $('hud').hidden = false;
+    themeFrom(pic.key, pic.bitmap);
     applyGhost();
     applyInsets(0);
   }
@@ -455,7 +468,7 @@ async function main() {
 
   /** Brings back a saved puzzle (free play or today's daily). */
   async function restoreRun(run: Current, kind: Kind): Promise<boolean> {
-    const pic = await loadPicture(run.image);
+    const pic = await withLoading(loadPicture(run.image));
     const state = decodeState(run.state);
     if (!pic || !state) return false;
     enterPlay(kind, pic, run.pieces, run.seed);
@@ -485,7 +498,7 @@ async function main() {
     const run = progress.dailyRun;
     if (!(run && run.image === `daily:${day}` && (await restoreRun(run, 'daily')))) {
       progress.dailyRun = null;
-      const pic = await loadPicture(`daily:${day}`);
+      const pic = await withLoading(loadPicture(`daily:${day}`));
       if (pic) startDirect(day in progress.daily ? 'replay' : 'daily', pic, dailySize(day), dailySeed(day));
     }
     busy = false;
@@ -688,7 +701,12 @@ async function main() {
 
   function showCard(r: Result) {
     last = r;
-    $('doneTitle').textContent = t('done.title', { time: fmt(r.secs) });
+    // The time stands on its own line in the display style; the sentence stays one string.
+    const [before, after = ''] = t('done.title', { time: '\u0000' }).split('\u0000');
+    const time = document.createElement('span');
+    time.className = 'done-time';
+    time.textContent = fmt(r.secs);
+    $('doneTitle').replaceChildren(before, time, after);
     const extra = $('doneExtra');
     if (isDaily(r)) {
       $('doneSummary').textContent = t('done.daily', { num: dayNumber(r.day), n: r.n, combo: r.combo });
@@ -917,6 +935,7 @@ async function main() {
       const sw = document.createElement('i');
       sw.className = 'switch';
       sw.setAttribute('aria-hidden', 'true');
+      sw.append(document.createElement('b'));
       b.append(text, sw);
       b.addEventListener('click', () => {
         const key = resolveKey(k);
@@ -941,6 +960,7 @@ async function main() {
     setHaptics(settingOn('haptics'));
     applyGhost();
     game.set_background(settingOn('bg') && !reducedMotion.matches ? 1 : 0);
+    document.documentElement.classList.toggle('calm', !settingOn('bg'));
     document.querySelectorAll<HTMLButtonElement>('[data-setting]').forEach((b) => {
       const k = b.dataset.setting as ToggleKey;
       const forcedOff = k === 'bg' && reducedMotion.matches;
@@ -983,7 +1003,7 @@ async function main() {
     $('scrim').hidden = false;
     const el = $(id);
     el.hidden = false;
-    focusables(el)[0]?.focus({ preventScroll: true });
+    focusables(el).find((f) => !f.classList.contains('sheet-handle'))?.focus({ preventScroll: true });
   }
   function closeSheet(restoreFocus = true) {
     if (!sheetOpen) return;
@@ -998,6 +1018,49 @@ async function main() {
   // On click, not pointerdown: closing earlier would let the same tap land on what lies under
   // the scrim (the pause key, the gear) and open the sheet again.
   $('scrim').addEventListener('click', () => closeSheet());
+  // Drag handles: tap closes (data-close); dragging down follows the finger and dismisses
+  // past a quarter of the sheet or on a flick, otherwise it springs back.
+  document.querySelectorAll<HTMLElement>('.sheet-handle').forEach((h) => {
+    const sheet = h.closest<HTMLElement>('.sheet')!;
+    let id = -1, y0 = 0, dy = 0, t0 = 0, dragged = false;
+    h.addEventListener('pointerdown', (e) => {
+      id = e.pointerId;
+      y0 = e.clientY;
+      dy = 0;
+      t0 = performance.now();
+      dragged = false;
+      h.setPointerCapture(id);
+      sheet.classList.remove('settle');
+      sheet.classList.add('dragging');
+    });
+    h.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== id) return;
+      dy = Math.max(0, e.clientY - y0);
+      if (dy > 6) dragged = true;
+      sheet.style.transform = dy ? `translateY(${dy}px)` : '';
+    });
+    const end = (e: PointerEvent) => {
+      if (e.pointerId !== id) return;
+      id = -1;
+      sheet.classList.remove('dragging');
+      const flick = dy / Math.max(1, performance.now() - t0) > 0.6;
+      if (dragged && (dy > sheet.offsetHeight * 0.25 || flick)) {
+        sheet.style.transform = '';
+        click();
+        closeSheet();
+      } else {
+        sheet.classList.add('settle');
+        sheet.style.transform = '';
+      }
+    };
+    h.addEventListener('pointerup', end);
+    h.addEventListener('pointercancel', end);
+    // A drag is not a tap: keep data-close from acting on the click that follows it.
+    h.addEventListener('click', (e) => {
+      if (dragged) e.stopImmediatePropagation();
+      dragged = false;
+    });
+  });
   document.querySelectorAll<HTMLElement>('[data-close]').forEach((b) => b.addEventListener('click', () => { click(); closeSheet(); }));
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
@@ -1037,6 +1100,10 @@ async function main() {
     wantNew = true;
     persist();
     renderMenu();
+    const out = $('sizeN');
+    out.classList.remove('bump');
+    void out.offsetWidth;
+    out.classList.add('bump');
   };
   on('sizeDown', () => step(-1));
   on('sizeUp', () => step(1));
@@ -1238,7 +1305,7 @@ async function main() {
   const debug = new URLSearchParams(location.search).has('debug');
   const dbg = $('debug');
   dbg.hidden = !debug;
-  if (debug) Object.assign(window, { __game: game, __progress: progress, __share: () => shareFile });
+  if (debug) Object.assign(window, { __game: game, __progress: progress, __share: () => shareFile, __theme: themeFromArgb });
   let lastT = performance.now();
   let frames = 0, acc = 0, worst = 0;
   let slowAvg = 16, slowFor = 0;

@@ -41,8 +41,9 @@ type MapData = {
 const SVG = 'http://www.w3.org/2000/svg';
 /** Kyiv city and Sevastopol are a few px across: they get a marker at their label point. */
 const TINY = new Set(['UA-30', 'UA-40']);
-/** One sequential ramp, dusk violet to lamp amber, lightness rising step by step. */
-const RAMP = ['#4a3f7c', '#6c4f8a', '#9a6185', '#cc7a6c', '#ffbf5c'];
+/** One sequential ramp from the colour scheme (primary palette, tone rising step by step;
+ *  set by theme.ts, fallback in style.css). */
+const RAMP = [0, 1, 2, 3, 4].map((i) => `var(--st-ramp-${i})`);
 
 let body: HTMLElement;
 let data: PublicStats | null = null;
@@ -126,12 +127,17 @@ function render() {
   const scrollTop = body.scrollTop;
   body.replaceChildren();
   if (state === 'loading') {
-    body.append(el('p', 'st-state', t('stats.loading')));
+    const box = el('div', 'st-loading');
+    const ind = el('div', 'md-loading');
+    ind.setAttribute('aria-hidden', 'true');
+    ind.append(el('i'));
+    box.append(ind, el('p', 'st-state', t('stats.loading')));
+    body.append(box);
     return;
   }
   if (state === 'unavailable' || !data) {
     const p = el('p', 'st-state', t('stats.unavailable'));
-    const retry = el('button', 'textbtn', t('stats.retry'));
+    const retry = el('button', 'btn text', t('stats.retry'));
     retry.addEventListener('click', () => { state = 'idle'; void openStats(body); });
     body.append(p, retry);
     return;
@@ -157,7 +163,7 @@ function render() {
 
 function metricSwitch() {
   const wrap = el('div', 'st-metric');
-  const seg = el('div', 'seg');
+  const seg = el('div', 'cbg');
   seg.setAttribute('role', 'group');
   seg.setAttribute('aria-label', t('stats.metric'));
   for (const [m, key] of [['solves', 'stats.solves'], ['pace', 'stats.speed']] as const) {
@@ -213,7 +219,7 @@ function mapView(d: PublicStats, m: MapData, empty: boolean) {
   // "Too few to time": hatched, so it never reads as a step of the colour ramp.
   svg.innerHTML =
     '<defs><pattern id="st-few" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
-    '<rect width="9" height="9" fill="#262145"/><rect width="3.5" height="9" fill="#58508f"/></pattern></defs>';
+    '<rect width="9" height="9" style="fill:var(--st-few-b)"/><rect width="3.5" height="9" style="fill:var(--st-few-a)"/></pattern></defs>';
   const pick = (code: string) => {
     if (empty) return;
     selected = selected === code ? null : code;
@@ -247,7 +253,7 @@ function mapView(d: PublicStats, m: MapData, empty: boolean) {
     const p = document.createElementNS(SVG, 'path');
     p.setAttribute('d', r.d);
     p.setAttribute('fill-rule', 'evenodd');
-    p.setAttribute('fill', fillOf(scale(d.regions?.[code])));
+    p.style.fill = fillOf(scale(d.regions?.[code]));
     p.dataset.code = code;
     p.classList.add('st-region');
     if (selected === code) p.classList.add('sel');
@@ -260,7 +266,7 @@ function mapView(d: PublicStats, m: MapData, empty: boolean) {
       dot.setAttribute('cx', String(r.c[0]));
       dot.setAttribute('cy', String(r.c[1]));
       dot.setAttribute('r', '13');
-      dot.setAttribute('fill', fillOf(scale(d.regions?.[code])));
+      dot.style.fill = fillOf(scale(d.regions?.[code]));
       dot.setAttribute('aria-hidden', 'true');
       dot.classList.add('st-marker');
       const hit = document.createElementNS(SVG, 'circle');

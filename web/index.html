@@ -15,11 +15,11 @@
     <header class="menu-top">
       <h1 id="wordmark" data-t="title">Jigsaw</h1>
       <div class="keys">
-        <button class="key round" id="statsBtn" data-t-label="stats.title" aria-haspopup="dialog">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" d="M5 19.5V13M10 19.5V5.5M15 19.5v-9M20 19.5v-4.5"/></svg>
+        <button class="icon-btn tonal" id="statsBtn" data-t-label="stats.title" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19.5V13M10 19.5V5.5M15 19.5v-9M20 19.5v-4.5"/></svg>
         </button>
-        <button class="key round" id="settingsBtn" data-t-label="set.title" aria-haspopup="dialog">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" d="M10.3 3h3.4l.5 2.4 1.6.9 2.3-.8 1.7 2.9-1.8 1.6v1.9l1.8 1.6-1.7 2.9-2.3-.8-1.6.9-.5 2.4h-3.4l-.5-2.4-1.6-.9-2.3.8-1.7-2.9 1.8-1.6v-1.9L4.2 8.4l1.7-2.9 2.3.8 1.6-.9z"/><circle cx="12" cy="12" r="2.6" fill="none"/></svg>
+        <button class="icon-btn tonal" id="settingsBtn" data-t-label="set.title" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3h3.4l.5 2.4 1.6.9 2.3-.8 1.7 2.9-1.8 1.6v1.9l1.8 1.6-1.7 2.9-2.3-.8-1.6.9-.5 2.4h-3.4l-.5-2.4-1.6-.9-2.3.8-1.7-2.9 1.8-1.6v-1.9L4.2 8.4l1.7-2.9 2.3.8 1.6-.9z"/><circle cx="12" cy="12" r="2.6"/></svg>
         </button>
       </div>
     </header>
@@ -28,31 +28,31 @@
       <div class="mine">
         <div class="pic">
           <span class="pic-title" id="picTitle"></span>
-          <button class="key round" id="shuffle" data-t-label="menu.shuffle">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" d="M4 7h3.5c4.5 0 4.5 10 9 10H20M4 17h3.5c1.6 0 2.6-1.3 3.4-3M13.1 10c.8-1.7 1.8-3 3.4-3H20M17.5 4.5 20 7l-2.5 2.5M17.5 14.5 20 17l-2.5 2.5"/></svg>
+          <button class="icon-btn tonal" id="shuffle" data-t-label="menu.shuffle">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3.5c4.5 0 4.5 10 9 10H20M4 17h3.5c1.6 0 2.6-1.3 3.4-3M13.1 10c.8-1.7 1.8-3 3.4-3H20M17.5 4.5 20 7l-2.5 2.5M17.5 14.5 20 17l-2.5 2.5"/></svg>
           </button>
-          <button class="key round" id="galleryBtn" data-t-label="gallery.title" aria-haspopup="dialog">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg>
+          <button class="icon-btn tonal" id="galleryBtn" data-t-label="gallery.title" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/></svg>
           </button>
         </div>
         <div class="stepper" role="group" aria-labelledby="sizesLabel">
           <span class="label" id="sizesLabel" data-t="menu.pieces"></span>
-          <button class="key round" id="sizeDown" data-t-label="menu.fewer">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" d="M14.5 6 8.5 12l6 6"/></svg>
+          <button class="icon-btn tonal square" id="sizeDown" data-t-label="menu.fewer">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>
           </button>
           <output id="sizeN" aria-live="polite"></output>
-          <button class="key round" id="sizeUp" data-t-label="menu.more">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" d="m9.5 6 6 6-6 6"/></svg>
+          <button class="icon-btn tonal square" id="sizeUp" data-t-label="menu.more">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg>
           </button>
         </div>
         <div class="go">
-          <button class="key primary wide" id="play"></button>
-          <button class="textbtn" id="playAlt" hidden></button>
+          <button class="btn filled hero wide" id="play"></button>
+          <button class="btn text" id="playAlt" hidden></button>
         </div>
       </div>
-      <button class="key wide daily" id="daily">
+      <button class="daily-card" id="daily">
         <span class="d-text"><b id="dailyTitle"></b><span id="dailySub"></span></span>
-        <span class="streak" id="dailyStreak" hidden>
+        <span class="streak md-shape-cookie9" id="dailyStreak" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.6 3.2 3.6 5.2 4.9 8.3 1.6 3.9-.6 9-4.9 9.7-4.6.7-7.7-3.4-6.6-7.8.5-2 1.9-3.3 2.7-4.3.2 1.6.9 2.8 2 3.3-.7-3.1.4-6.8 1.9-9.2z"/></svg>
           <b id="streakN">0</b>
         </span>
@@ -61,38 +61,43 @@
   </section>
 
   <div id="hud" hidden>
-    <button class="key round" id="pauseBtn" data-t-label="hud.pause" aria-haspopup="dialog">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="3.6" height="14" rx="1.2" stroke="none"/><rect x="13.9" y="5" width="3.6" height="14" rx="1.2" stroke="none"/></svg>
-    </button>
-    <div class="count" aria-live="polite">
-      <span><b id="placed">0</b><span class="of">/</span><span id="total">0</span></span>
-      <i><b id="bar"></b></i>
+    <div class="toolbar">
+      <button class="icon-btn tonal" id="pauseBtn" data-t-label="hud.pause" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect class="fill" x="6.5" y="5" width="3.8" height="14" rx="1.6"/><rect class="fill" x="13.7" y="5" width="3.8" height="14" rx="1.6"/></svg>
+      </button>
+      <div class="count" aria-live="polite">
+        <span><b id="placed">0</b><span class="of">/</span><span id="total">0</span></span>
+        <i><b id="bar"><span class="wave"></span></b></i>
+      </div>
+      <div class="timer" id="timer">0:00</div>
     </div>
-    <div class="timer" id="timer">0:00</div>
   </div>
 
   <div id="combo" hidden>
-    <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19"/><circle id="ring" cx="22" cy="22" r="19"/></svg>
+    <svg viewBox="0 0 56 56" aria-hidden="true"><path class="combo-fill" d="M28.00 4.00C28.76 4.00 29.58 4.37 30.29 4.78C31.00 5.19 31.66 5.93 32.29 6.47C32.92 7.00 33.49 7.53 34.07 7.99C34.66 8.45 35.15 8.95 35.79 9.21C36.42 9.47 37.12 9.47 37.86 9.56C38.60 9.65 39.38 9.68 40.20 9.74C41.03 9.81 42.01 9.75 42.81 9.96C43.60 10.18 44.43 10.49 44.97 11.03C45.51 11.57 45.82 12.40 46.04 13.20C46.25 14.00 46.19 14.98 46.26 15.80C46.32 16.63 46.35 17.41 46.44 18.14C46.53 18.88 46.53 19.59 46.79 20.22C47.06 20.85 47.56 21.35 48.01 21.93C48.47 22.51 49.00 23.09 49.54 23.72C50.07 24.35 50.81 25.00 51.22 25.72C51.63 26.43 52.00 27.24 52.00 28.00C52.00 28.76 51.63 29.58 51.22 30.29C50.81 31.00 50.07 31.66 49.53 32.29C49.00 32.92 48.47 33.49 48.01 34.07C47.55 34.66 47.05 35.15 46.79 35.79C46.53 36.42 46.53 37.12 46.44 37.86C46.35 38.60 46.32 39.38 46.26 40.20C46.19 41.03 46.25 42.01 46.04 42.81C45.82 43.60 45.51 44.43 44.97 44.97C44.43 45.51 43.60 45.82 42.80 46.04C42.00 46.25 41.02 46.19 40.20 46.26C39.37 46.32 38.59 46.35 37.86 46.44C37.12 46.53 36.41 46.53 35.78 46.79C35.15 47.06 34.65 47.56 34.07 48.01C33.49 48.47 32.91 49.00 32.28 49.54C31.65 50.07 31.00 50.81 30.28 51.22C29.57 51.63 28.76 52.00 28.00 52.00C27.24 52.00 26.42 51.63 25.71 51.22C25.00 50.81 24.34 50.07 23.71 49.53C23.08 49.00 22.51 48.47 21.93 48.01C21.34 47.55 20.85 47.05 20.21 46.79C19.58 46.53 18.88 46.53 18.14 46.44C17.40 46.35 16.62 46.32 15.80 46.26C14.97 46.19 13.99 46.25 13.19 46.04C12.40 45.82 11.57 45.51 11.03 44.97C10.49 44.43 10.18 43.60 9.96 42.80C9.75 42.00 9.81 41.02 9.74 40.20C9.68 39.37 9.65 38.59 9.56 37.86C9.47 37.12 9.47 36.41 9.21 35.78C8.94 35.15 8.44 34.65 7.99 34.07C7.53 33.49 7.00 32.91 6.46 32.28C5.93 31.65 5.19 31.00 4.78 30.28C4.37 29.57 4.00 28.76 4.00 28.00C4.00 27.24 4.37 26.42 4.78 25.71C5.19 25.00 5.93 24.34 6.47 23.71C7.00 23.08 7.53 22.51 7.99 21.93C8.45 21.34 8.95 20.85 9.21 20.21C9.47 19.58 9.47 18.88 9.56 18.14C9.65 17.40 9.68 16.62 9.74 15.80C9.81 14.97 9.75 13.99 9.96 13.19C10.18 12.40 10.49 11.57 11.03 11.03C11.57 10.49 12.40 10.18 13.20 9.96C14.00 9.75 14.98 9.81 15.80 9.74C16.63 9.68 17.41 9.65 18.14 9.56C18.88 9.47 19.59 9.47 20.22 9.21C20.85 8.94 21.35 8.44 21.93 7.99C22.51 7.53 23.09 7.00 23.72 6.46C24.35 5.93 25.00 5.19 25.72 4.78C26.43 4.37 27.24 4.00 28.00 4.00Z"/><path id="ring" pathLength="119.4" d="M28.00 4.00C28.76 4.00 29.58 4.37 30.29 4.78C31.00 5.19 31.66 5.93 32.29 6.47C32.92 7.00 33.49 7.53 34.07 7.99C34.66 8.45 35.15 8.95 35.79 9.21C36.42 9.47 37.12 9.47 37.86 9.56C38.60 9.65 39.38 9.68 40.20 9.74C41.03 9.81 42.01 9.75 42.81 9.96C43.60 10.18 44.43 10.49 44.97 11.03C45.51 11.57 45.82 12.40 46.04 13.20C46.25 14.00 46.19 14.98 46.26 15.80C46.32 16.63 46.35 17.41 46.44 18.14C46.53 18.88 46.53 19.59 46.79 20.22C47.06 20.85 47.56 21.35 48.01 21.93C48.47 22.51 49.00 23.09 49.54 23.72C50.07 24.35 50.81 25.00 51.22 25.72C51.63 26.43 52.00 27.24 52.00 28.00C52.00 28.76 51.63 29.58 51.22 30.29C50.81 31.00 50.07 31.66 49.53 32.29C49.00 32.92 48.47 33.49 48.01 34.07C47.55 34.66 47.05 35.15 46.79 35.79C46.53 36.42 46.53 37.12 46.44 37.86C46.35 38.60 46.32 39.38 46.26 40.20C46.19 41.03 46.25 42.01 46.04 42.81C45.82 43.60 45.51 44.43 44.97 44.97C44.43 45.51 43.60 45.82 42.80 46.04C42.00 46.25 41.02 46.19 40.20 46.26C39.37 46.32 38.59 46.35 37.86 46.44C37.12 46.53 36.41 46.53 35.78 46.79C35.15 47.06 34.65 47.56 34.07 48.01C33.49 48.47 32.91 49.00 32.28 49.54C31.65 50.07 31.00 50.81 30.28 51.22C29.57 51.63 28.76 52.00 28.00 52.00C27.24 52.00 26.42 51.63 25.71 51.22C25.00 50.81 24.34 50.07 23.71 49.53C23.08 49.00 22.51 48.47 21.93 48.01C21.34 47.55 20.85 47.05 20.21 46.79C19.58 46.53 18.88 46.53 18.14 46.44C17.40 46.35 16.62 46.32 15.80 46.26C14.97 46.19 13.99 46.25 13.19 46.04C12.40 45.82 11.57 45.51 11.03 44.97C10.49 44.43 10.18 43.60 9.96 42.80C9.75 42.00 9.81 41.02 9.74 40.20C9.68 39.37 9.65 38.59 9.56 37.86C9.47 37.12 9.47 36.41 9.21 35.78C8.94 35.15 8.44 34.65 7.99 34.07C7.53 33.49 7.00 32.91 6.46 32.28C5.93 31.65 5.19 31.00 4.78 30.28C4.37 29.57 4.00 28.76 4.00 28.00C4.00 27.24 4.37 26.42 4.78 25.71C5.19 25.00 5.93 24.34 6.47 23.71C7.00 23.08 7.53 22.51 7.99 21.93C8.45 21.34 8.95 20.85 9.21 20.21C9.47 19.58 9.47 18.88 9.56 18.14C9.65 17.40 9.68 16.62 9.74 15.80C9.81 14.97 9.75 13.99 9.96 13.19C10.18 12.40 10.49 11.57 11.03 11.03C11.57 10.49 12.40 10.18 13.20 9.96C14.00 9.75 14.98 9.81 15.80 9.74C16.63 9.68 17.41 9.65 18.14 9.56C18.88 9.47 19.59 9.47 20.22 9.21C20.85 8.94 21.35 8.44 21.93 7.99C22.51 7.53 23.09 7.00 23.72 6.46C24.35 5.93 25.00 5.19 25.72 4.78C26.43 4.37 27.24 4.00 28.00 4.00Z"/></svg>
     <b id="comboN">×2</b>
   </div>
   <div id="fx" aria-hidden="true"></div>
-  <p id="tip" role="status" hidden></p>
-  <div id="banner" role="status" hidden></div>
+  <p id="tip" class="snackbar" role="status" hidden></p>
+  <div id="banner" class="snackbar" role="status" hidden></div>
+  <div id="loading" class="md-loading contained" role="progressbar" data-t-label="stats.loading" hidden><i></i></div>
 
-  <section id="card" hidden aria-labelledby="doneTitle">
+  <section id="card" class="card" hidden aria-labelledby="doneTitle">
     <h2 id="doneTitle"></h2>
     <p id="doneSummary"></p>
     <p id="doneExtra" hidden></p>
-    <button class="key primary wide" id="next"></button>
+    <button class="btn filled m wide" id="next"></button>
     <div class="row">
-      <button class="key" id="again" data-t="done.again"></button>
-      <button class="key" id="share" data-t="done.share"></button>
+      <button class="btn tonal" id="again" data-t="done.again"></button>
+      <button class="btn tonal" id="share" data-t="done.share"></button>
     </div>
-    <button class="textbtn pool-offer" id="poolOffer" data-t="pool.offer" hidden></button>
-    <button class="textbtn pool-offer" id="statsLink" data-t="done.stats" aria-haspopup="dialog"></button>
+    <div class="links">
+      <button class="btn text" id="poolOffer" data-t="pool.offer" hidden></button>
+      <button class="btn text" id="statsLink" data-t="done.stats" aria-haspopup="dialog"></button>
+    </div>
   </section>
 
-  <section id="pool" class="sheet" hidden aria-labelledby="poolTitle">
+  <section id="pool" class="card" hidden aria-labelledby="poolTitle">
     <h2 id="poolTitle" data-t="pool.title"></h2>
     <p data-t="pool.about"></p>
     <label class="field">
@@ -103,63 +108,67 @@
       <input type="checkbox" id="poolConsent">
       <span data-t="pool.consent"></span>
     </label>
-    <button class="key primary wide" id="poolSend" data-t="pool.send" disabled></button>
+    <button class="btn filled m wide" id="poolSend" data-t="pool.send" disabled></button>
     <div class="row">
-      <button class="key" id="poolCancel" data-t="pool.cancel"></button>
+      <button class="btn tonal" id="poolCancel" data-t="pool.cancel"></button>
     </div>
   </section>
 
   <div id="scrim" hidden></div>
 
   <section id="settings" class="sheet" role="dialog" aria-modal="true" aria-labelledby="setTitle" hidden>
+    <button class="sheet-handle" data-close data-t-label="gallery.close"></button>
     <h2 id="setTitle" data-t="set.title"></h2>
-    <div class="toggles" data-toggles="sound haptics ghost ghostDaily bg stats"></div>
+    <div class="list" data-toggles="sound haptics ghost ghostDaily bg stats"></div>
     <p class="note" id="bgNote" data-t="set.bgReduced" hidden></p>
     <div class="lang-row">
       <span id="langLabel" data-t="set.language"></span>
-      <div class="seg" role="group" aria-labelledby="langLabel">
+      <div class="cbg" role="group" aria-labelledby="langLabel">
         <button data-lang="en" lang="en">English</button>
         <button data-lang="uk" lang="uk">Українська</button>
       </div>
     </div>
     <p class="sync" id="sync" hidden>
       <span id="syncText"></span>
-      <button class="textbtn" id="syncBtn"></button>
+      <button class="btn text" id="syncBtn"></button>
     </p>
-    <button class="key primary wide" data-close data-t="set.done"></button>
+    <button class="btn filled m wide" data-close data-t="set.done"></button>
   </section>
 
   <section id="pause" class="sheet" role="dialog" aria-modal="true" aria-labelledby="pauseTitle" hidden>
+    <button class="sheet-handle" data-close data-t-label="gallery.close"></button>
     <h2 id="pauseTitle" data-t="pause.title"></h2>
     <p id="pauseSaved" data-t="pause.saved"></p>
-    <button class="key primary wide" data-close data-t="pause.continue"></button>
-    <div class="toggles" data-toggles="ghostHere sound haptics">
+    <button class="btn filled m wide" data-close data-t="pause.continue"></button>
+    <div class="list" data-toggles="ghostHere sound haptics">
       <button class="toggle" id="recentre">
         <span data-t="pause.recentre"></span>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" d="M4 9V5.5C4 4.7 4.7 4 5.5 4H9M15 4h3.5c.8 0 1.5.7 1.5 1.5V9M20 15v3.5c0 .8-.7 1.5-1.5 1.5H15M9 20H5.5C4.7 20 4 19.3 4 18.5V15"/><circle cx="12" cy="12" r="2.2" stroke="none"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5.5C4 4.7 4.7 4 5.5 4H9M15 4h3.5c.8 0 1.5.7 1.5 1.5V9M20 15v3.5c0 .8-.7 1.5-1.5 1.5H15M9 20H5.5C4.7 20 4 19.3 4 18.5V15"/><circle class="fill" cx="12" cy="12" r="2.2"/></svg>
       </button>
     </div>
     <div class="row">
-      <button class="key" id="restart" data-t="pause.restart"></button>
-      <button class="key" id="exit" data-t="pause.exit"></button>
+      <button class="btn tonal" id="restart" data-t="pause.restart"></button>
+      <button class="btn tonal" id="exit" data-t="pause.exit"></button>
     </div>
   </section>
 
   <section id="gallery" class="sheet tall" role="dialog" aria-modal="true" aria-labelledby="galTitle" hidden>
+    <button class="sheet-handle" data-close data-t-label="gallery.close"></button>
     <header class="sheet-head">
       <h2 id="galTitle" data-t="gallery.title"></h2>
-      <button class="key round" data-close data-t-label="gallery.close">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></svg>
+      <button class="icon-btn" data-close data-t-label="gallery.close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></svg>
       </button>
     </header>
     <div class="gal" id="galList"></div>
   </section>
 
   <section id="stats" class="sheet tall" role="dialog" aria-modal="true" aria-labelledby="statsTitle" hidden>
+    <button class="sheet-handle" data-close data-t-label="gallery.close"></button>
     <header class="sheet-head">
       <h2 id="statsTitle" data-t="stats.title"></h2>
-      <button class="key round" data-close data-t-label="gallery.close">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></svg>
+      <button class="icon-btn" data-close data-t-label="gallery.close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></svg>
       </button>
     </header>
     <div class="gal st-body" id="statsBody"></div>
