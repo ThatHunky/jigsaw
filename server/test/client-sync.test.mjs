@@ -111,6 +111,39 @@ test('two devices sync through web/src/sync.ts', async () => {
   assert.equal(await mB.push(same), same);
 });
 
+test('first login uploads a local copy with broken values instead of failing', async () => {
+  const initData = signInitData({ user: JSON.stringify({ id: 77, first_name: 'Q' }), auth_date: String(Math.floor(Date.now() / 1000)) }, TOKEN);
+  const C = device('C', `#tgWebAppData=${encodeURIComponent(initData)}`);
+  dev = C;
+  const mC = await import(`${ROOT}/web/src/sync.ts?C`);
+  assert.equal((await mC.initSync()).user.id, 77);
+  // Months of local play from an older build: a 0 time, a NaN (saved as null), a fractional
+  // counter, a junk key and a bad puzzle snapshot. Each one alone used to get the PUT refused.
+  const local = {
+    v: 1, updatedAt: Date.now(), unlocked: 4, size: 3, solved: 12.5, tutorial: 4,
+    bests: { 24: 61.2, 35: 0, 48: null, junk: 5 },
+    settings: { sound: true, haptics: false, lang: 'uk' },
+    daily: { '2026-12-03': 0, '2026-12-04': null, '2026-12-05': 88.4 },
+    current: { pieces: 35, seed: 1.5, image: 'scene:3', state: 'AAAA', elapsed: 9 },
+    dailyRun: null,
+  };
+  const merged = await mC.push(local);
+  assert.notEqual(merged, local, 'the push must reach the server');
+  const remote = await mC.pull();
+  assert.ok(remote, 'the account now has the local progress');
+  assert.deepEqual([remote.unlocked, remote.size, remote.solved, remote.tutorial], [4, 3, 12, 4]);
+  assert.deepEqual(remote.bests, { 24: 61.2, 35: 0.1 });
+  assert.deepEqual(Object.keys(remote.daily), ['2026-12-03', '2026-12-04', '2026-12-05'], 'every solved day survives (streak)');
+  assert.equal(remote.daily['2026-12-05'], 88.4);
+  assert.equal(remote.settings.lang, 'uk');
+  assert.equal(remote.current, null, 'an unreadable puzzle snapshot is dropped, not the whole upload');
+
+  // Later pushes keep a local snapshot the server refuses, instead of erasing it.
+  await new Promise((r) => setTimeout(r, 5));
+  const again = await mC.push({ ...merged, current: local.current, updatedAt: Date.now() });
+  assert.deepEqual(again.current, local.current, 'the local puzzle stays on the device');
+});
+
 test.after(async () => {
   await app.stop();
   sync.close();

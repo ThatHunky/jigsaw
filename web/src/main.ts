@@ -97,16 +97,24 @@ async function main() {
   pooled.sort((a, b) => (a.added ?? '').localeCompare(b.added ?? ''));
   const datedOn = new Map(Object.entries(calendar).map(([day, id]) => [id, day]));
   const allPictures: PackEntry[] = [...packed, ...pooled];
-  /** Pictures for free play: a dated picture joins once its day has come (no spoilers). */
-  const pack = allPictures.filter((e) => !datedOn.has(e.id) || (datedOn.get(e.id) ?? '') <= dateKey());
+  /** Pictures for free play: a dated picture joins once its day has come (no spoilers).
+   *  Worked out on each use, so a tab left open past midnight picks up the new day. */
+  const freePack = () => allPictures.filter((e) => !datedOn.has(e.id) || (datedOn.get(e.id) ?? '') <= dateKey());
+  /** "YYYY-MM-DD" of the day before. */
+  const dayBefore = (day: string) => {
+    const [y, m, d] = day.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
+  };
 
   /** The daily puzzle: that day's dated picture when there is one; otherwise it only draws
-   *  from pictures that existed before that day, so a picture added during the day cannot
-   *  change the day's puzzle under anyone's feet. */
+   *  from pictures added at least a full day earlier. `added` is a UTC or server-local date
+   *  while `day` is the player's local date, so the extra day keeps a picture approved just
+   *  after someone's midnight from changing a daily they have already started. */
   function dailyKey(day: string): string {
     const dated = calendar[day];
     if (dated && allPictures.some((e) => e.id === dated)) return `pack:${dated}`;
-    const pool = pack.filter((e) => (!e.added || e.added.slice(0, 10) < day) && !datedOn.has(e.id));
+    const cutoff = dayBefore(day);
+    const pool = allPictures.filter((e) => (!e.added || e.added.slice(0, 10) < cutoff) && !datedOn.has(e.id));
     if (!pool.length) return `scene:${dailySeed(day) % 100_000}`;
     return `pack:${pool[(dayNumber(day) - 1 + pool.length * 1000) % pool.length].id}`;
   }
@@ -140,6 +148,7 @@ async function main() {
   let pictureTurn = progress.solved;
   function nextPictureKey(): string {
     pictureTurn++;
+    const pack = freePack();
     if (pack.length) return `pack:${pack[pictureTurn % pack.length].id}`;
     return `scene:${pictureTurn * 7 + 3}`;
   }
@@ -180,6 +189,13 @@ async function main() {
   // document is also pushed (debounced) and the merged copy applied back.
   let syncUser: SyncUser | null = null;
   let pushTimer = 0;
+  /** Ask the browser not to evict local progress under storage pressure (it is the only copy
+   *  until the player logs in). Chrome and Safari decide silently; Firefox would show a
+   *  permission prompt, so it is skipped there. */
+  function keepStorage() {
+    if (/firefox/i.test(navigator.userAgent) || !navigator.storage?.persist) return;
+    void navigator.storage.persisted().then((yes) => yes || navigator.storage.persist()).catch(() => {});
+  }
   function persist() {
     saveProgress(progress);
     if (!syncUser) return;
@@ -523,8 +539,9 @@ async function main() {
     const n = game.total();
     const prev = progress.bests[n];
     const best = prev === undefined || secs < prev;
-    if (best) progress.bests[n] = Math.round(secs * 10) / 10;
+    if (best) progress.bests[n] = Math.max(0.1, Math.round(secs * 10) / 10);
     progress.solved++;
+    keepStorage();
     let unlockedNow: number | null = null;
     const idx = SIZES.indexOf(playPieces);
     if (idx >= 0 && idx === progress.unlocked && idx < SIZES.length - 1) {
@@ -534,7 +551,7 @@ async function main() {
     if (playKind === 'free') progress.current = null;
     if (playKind === 'daily') {
       progress.dailyRun = null;
-      if (!(playDay in progress.daily)) progress.daily[playDay] = Math.round(secs * 10) / 10;
+      if (!(playDay in progress.daily)) progress.daily[playDay] = Math.max(0.1, Math.round(secs * 10) / 10);
       pruneDaily(progress.daily);
     }
     persist();

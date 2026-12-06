@@ -176,6 +176,45 @@ function writeMark(m: Mark | null) {
   }
 }
 
+// The server rejects a whole document over one bad value (a 0 or NaN time, a fractional
+// counter). A copy saved by an older build must still upload on first login, so drop or fix
+// such values before sending instead of failing the sync for good.
+const count = (n: unknown, max: number) => (typeof n === 'number' && Number.isFinite(n) ? Math.min(max, Math.max(0, Math.floor(n))) : 0);
+/** Times are clamped into the accepted range. A broken time drops a best, but a solved day keeps
+ *  its date (with the worst time, which any real solve beats) so the streak survives. */
+function times(rec: unknown, key: RegExp, limit: number, keepBroken: boolean): Record<string, number> {
+  if (!rec || typeof rec !== 'object') return {};
+  const out: [string, number][] = [];
+  for (const [k, t] of Object.entries(rec as Record<string, unknown>)) {
+    if (!key.test(k)) continue;
+    if (typeof t === 'number' && Number.isFinite(t)) out.push([k, Math.min(1e7, Math.max(0.1, t))]);
+    else if (keepBroken) out.push([k, 1e7]);
+  }
+  return Object.fromEntries(out.sort(([x], [y]) => (x < y ? -1 : 1)).slice(-limit));
+}
+const okRun = (c: unknown): boolean => {
+  const r = c as Progress['current'];
+  return !!r && Number.isSafeInteger(r.pieces) && r.pieces >= 1 && r.pieces <= 10_000 && Number.isSafeInteger(r.seed) &&
+    typeof r.image === 'string' && /^[a-z]{1,16}(:[\w.-]{1,80})?$/.test(r.image) &&
+    typeof r.state === 'string' && r.state.length <= 512 * 1024 && /^[A-Za-z0-9+/]*={0,2}$/.test(r.state) &&
+    typeof r.elapsed === 'number' && Number.isFinite(r.elapsed) && r.elapsed >= 0;
+};
+export function sendable(p: Progress): Progress {
+  return {
+    ...p,
+    v: 1,
+    updatedAt: count(p.updatedAt, Number.MAX_SAFE_INTEGER),
+    unlocked: count(p.unlocked, 1000),
+    size: count(p.size, 1000),
+    solved: count(p.solved, 1e9),
+    tutorial: count(p.tutorial, 1000),
+    bests: times(p.bests, /^[1-9]\d{0,4}$/, 64, false),
+    daily: times(p.daily, /^\d{4}-\d{2}-\d{2}$/, 400, true),
+    current: okRun(p.current) ? p.current : null,
+    dailyRun: okRun(p.dailyRun) ? p.dailyRun : null,
+  };
+}
+
 /** The server copy, or null when logged out, offline or nothing is stored yet. */
 export async function pull(): Promise<Progress | null> {
   if (!user) return null;
@@ -210,9 +249,14 @@ export async function push(p: Progress): Promise<Progress> {
   // A photo puzzle goes up as a marker without its state. The server never stores it, and it
   // leaves the account's puzzle in place.
   const localPhoto = p.current?.image === 'photo' ? p.current : null;
+  const body = sendable(p);
+  // A local snapshot the server would refuse goes up as null; keep it here instead of letting
+  // the merged copy erase it.
+  const keepCurrent = !localPhoto && p.current && !body.current ? p.current : null;
+  const keepRun = p.dailyRun && !body.dailyRun ? p.dailyRun : null;
   const r = await call<{ progress: Progress }>('/progress', {
     method: 'PUT',
-    body: JSON.stringify({ ...p, updatedAt: sentAt, current: localPhoto ? { ...localPhoto, state: '' } : p.current }),
+    body: JSON.stringify({ ...body, updatedAt: sentAt, current: localPhoto ? { ...localPhoto, state: '' } : body.current }),
   });
   if (r.status === 401) user = null;
   const merged = r.status === 200 ? r.body?.progress : null;
@@ -223,6 +267,8 @@ export async function push(p: Progress): Promise<Progress> {
   // another device stays safe on the server, and this device picks it up once the photo puzzle
   // is finished or abandoned.
   if (localPhoto) out = { ...out, current: localPhoto };
+  if (keepCurrent) out = { ...out, current: keepCurrent };
+  if (keepRun) out = { ...out, dailyRun: keepRun };
   // On the first sync, keep the local puzzle if the account has none.
   if (first && out.current === null && p.current) out = { ...out, current: p.current };
   if (first && !out.dailyRun && p.dailyRun) out = { ...out, dailyRun: p.dailyRun };

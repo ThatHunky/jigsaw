@@ -24,7 +24,7 @@
 // Usage: node scripts/process-images.mjs [--force] [--no-sheet] [--sheet-all]
 //          [--approve ids|all] [--reject ids] [--publish]
 
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -126,7 +126,12 @@ async function paperBounds(buf, width, height) {
   };
   let top = scan(sh, rowPaper, 0, 1), bottom = scan(sh, rowPaper, sh - 1, -1);
   let left = scan(SW, colPaper, 0, 1), right = scan(SW, colPaper, SW - 1, -1);
-  if (!(top || bottom || left || right)) return null;
+  // A real painted-on-paper border runs all the way round: every outer edge line is almost
+  // all paper, and the four margins are of similar width. Snow, pale sky or a vignette
+  // fading into white is patchy and lopsided; trimming those cuts the scene, so skip them.
+  const sides = [top, bottom, left, right];
+  const edges = [rowPaper(0), rowPaper(sh - 1), colPaper(0), colPaper(SW - 1)];
+  if (sides.some((k) => !k) || edges.some((f) => f < 0.9) || Math.max(...sides) > 2.5 * Math.min(...sides)) return null;
   const pad = 0.015; // ragged brush edge past the detected margin
   const l = Math.round((left / SW + (left ? pad : 0)) * width);
   const t = Math.round((top / sh + (top ? pad : 0)) * height);
@@ -216,6 +221,26 @@ if (!existsSync(RAW)) {
   console.error(`No raw images: ${RAW} does not exist.`);
   process.exit(1);
 }
+// Raw images saved straight into assets/raw/ (not a style folder) would be skipped. Move
+// the ones the prompts file knows into their style folder; warn about the rest.
+for (const f of readdirSync(RAW)) {
+  if (!RAW_EXT.test(f) || f.startsWith('contact-sheet')) continue;
+  const id = f.replace(RAW_EXT, '');
+  const style = meta.get(id)?.style;
+  if (!style) {
+    console.warn(`! ${f} is loose in assets/raw/ and not in the prompts file: put it in assets/raw/<style>/`);
+    continue;
+  }
+  mkdirSync(join(RAW, style), { recursive: true });
+  const to = join(RAW, style, f);
+  if (existsSync(to)) {
+    console.warn(`! ${f} is loose in assets/raw/ but ${style}/${f} already exists: left as is`);
+    continue;
+  }
+  renameSync(join(RAW, f), to);
+  console.log(`→ moved ${f} into ${style}/`);
+}
+
 const styleRank = (s) => STYLE_ORDER.indexOf(s) + 1 || 99;
 const styles = readdirSync(RAW, { withFileTypes: true })
   .filter((d) => d.isDirectory())
