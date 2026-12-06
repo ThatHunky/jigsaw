@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      mmdb-lib:
+        specifier: 3.0.5
+        version: 3.0.5
       sharp:
         specifier: ^0.35.6
         version: 0.35.6
@@ -183,6 +186,10 @@ packages:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
 
+  mmdb-lib@3.0.5:
+    resolution: {integrity: sha512-fBhq5SQHKXwL4dPwF4/Xesw6Ai5nsPlft7RWQwBOm5fhfrQs0r1dR7FbLCaaKH9pkub2s4BKrHAeZUjq+KrX7g==}
+    engines: {node: '>=10', npm: '>=6'}
+
   semver@7.8.6:
     resolution: {integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==}
     engines: {node: '>=10'}
@@ -314,6 +321,8 @@ snapshots:
     optional: true
 
   detect-libc@2.1.2: {}
+
+  mmdb-lib@3.0.5: {}
 
   semver@7.8.6: {}
 

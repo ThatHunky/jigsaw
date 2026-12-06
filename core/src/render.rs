@@ -22,7 +22,7 @@ layout(location=3) in vec2 aIm;
 uniform mat4 uVP;
 uniform mat4 uLightVP;
 uniform sampler2D uPose;
-out vec3 vW; out vec3 vN; out vec2 vUv; out float vMat; out vec4 vL; out float vGlow;
+out vec3 vW; out vec3 vN; out vec2 vUv; out float vMat; out vec4 vL; out float vGlow; out float vGloss;
 vec3 qrot(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 void main() {
   int i = int(aIm.x + 0.5);
@@ -30,7 +30,7 @@ void main() {
   vec4 q = texelFetch(uPose, ivec2(1, i), 0);
   vec4 e = texelFetch(uPose, ivec2(2, i), 0);
   vec3 w = a.xyz + qrot(q, aPos * a.w);
-  vW = w; vN = qrot(q, aNrm); vUv = aUv; vMat = aIm.y; vGlow = e.x;
+  vW = w; vN = qrot(q, aNrm); vUv = aUv; vMat = aIm.y; vGlow = e.x; vGloss = e.y;
   vL = uLightVP * vec4(w, 1.0);
   gl_Position = uVP * vec4(w, 1.0);
 }"#;
@@ -51,12 +51,16 @@ float shadowAt(vec4 lp, float bias) {
 "#;
 
 const PIECE_FS: &str = r#"
-in vec3 vW; in vec3 vN; in vec2 vUv; in float vMat; in vec4 vL; in float vGlow;
+in vec3 vW; in vec3 vN; in vec2 vUv; in float vMat; in vec4 vL; in float vGlow; in float vGloss;
 uniform sampler2D uImg;
 uniform vec3 uEye;
 uniform vec3 uLight;
 uniform float uSheen;
 out vec4 o;
+// Exact sRGB encode: a plain 1/2.2 power lifts the darks of a dark picture.
+vec3 srgb(vec3 c) {
+  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
 void main() {
   vec3 N = normalize(vN);
   vec3 V = normalize(uEye - vW);
@@ -66,38 +70,73 @@ void main() {
   vec3 base = printed ? texture(uImg, vUv).rgb : vec3(0.60, 0.54, 0.45);
   float ndl = max(dot(N, L), 0.0);
   float sh = shadowAt(vL, 0.0012 + 0.0025 * (1.0 - ndl));
-  float spec = pow(max(dot(N, H), 0.0), printed ? 64.0 : 14.0) * (printed ? 0.42 : 0.05);
-  float fres = pow(1.0 - max(dot(N, V), 0.0), 5.0);
-  vec3 amb = mix(vec3(0.13, 0.12, 0.14), vec3(0.50, 0.55, 0.68), N.z * 0.5 + 0.5) * 0.6;
-  vec3 col = base * (amb + vec3(1.0, 0.95, 0.88) * ndl * 0.92 * sh);
-  col += vec3(1.0, 0.97, 0.92) * spec * (0.25 + 0.75 * sh);
-  col += vec3(0.6, 0.72, 0.95) * fres * 0.22;
+  // Neutral light, normalised so a flat unshadowed face shows the picture's
+  // own colour (ambient 0.35 + key 0.65); tilted faces and bevels still shade.
+  float light = 0.35 * (N.z * 0.5 + 0.5) + 0.65 / L.z * ndl * sh;
+  vec3 col = base * light;
+  // Gloss only while loose (vGloss eases to 0 after landing), tight and faint,
+  // and only where the surface tilts (a lifted, swaying piece or a bevel): a
+  // resting face would otherwise wash out wherever it mirrors the light.
+  float tilt = smoothstep(0.03, 0.25, length(N.xy));
+  float spec = printed ? pow(max(dot(N, H), 0.0), 120.0) * 0.16 * vGloss * tilt : pow(max(dot(N, H), 0.0), 14.0) * 0.04;
+  float fres = pow(1.0 - max(dot(N, V), 0.0), 5.0) * (printed ? 0.10 * vGloss : 0.16);
+  col += vec3(1.0, 0.98, 0.95) * spec * (0.25 + 0.75 * sh);
+  col += vec3(0.6, 0.72, 0.95) * fres;
   col += vec3(1.0, 0.75, 0.32) * vGlow * 0.30;
   if (printed) {
     float diag = (vUv.x + vUv.y) * 0.5;
-    col += vec3(1.0, 0.98, 0.94) * exp(-pow((diag - uSheen) * 8.0, 2.0)) * 0.55;
+    // Squared by hand: pow() is undefined for a negative base in GLSL.
+    float sd = (diag - uSheen) * 8.0;
+    col += vec3(1.0, 0.98, 0.94) * exp(-sd * sd) * 0.55;
   }
-  o = vec4(pow(col, vec3(1.0 / 2.2)), 1.0);
+  o = vec4(srgb(clamp(col, 0.0, 1.0)), 1.0);
 }"#;
 
 const DEPTH_FS: &str = r#"#version 300 es
 precision mediump float;
 void main() {}"#;
 
+/// The table quad has six vertices, so the per-frame background work (the
+/// picture's palette from a tiny mip, the drifting blob centres) is done here
+/// and handed to the full-screen fragment shader as flat values.
 const TABLE_VS: &str = r#"#version 300 es
 precision highp float;
+precision highp sampler2D;
 layout(location=0) in vec2 aPos;
 uniform mat4 uVP;
 uniform mat4 uLightVP;
+uniform sampler2D uImg;
+uniform float uTime;
 out vec3 vW; out vec4 vL;
+flat out vec3 vPal[4]; flat out vec2 vBlob[4];
+// Hue of a palette colour at a set brightness, so dark and bright pictures
+// glow about equally.
+vec3 tone(vec3 c) {
+  vec3 n = c / max(max(c.r, max(c.g, c.b)), 0.02);
+  return max(mix(vec3(dot(n, vec3(0.3, 0.59, 0.11))), n, 1.25), 0.0);
+}
 void main() {
   vec3 w = vec3(aPos, 0.0);
   vW = w; vL = uLightVP * vec4(w, 1.0);
   gl_Position = uVP * vec4(w, 1.0);
+  ivec2 sz = textureSize(uImg, 0);
+  float lod = max(floor(log2(float(max(sz.x, sz.y)))) - 2.0, 0.0);
+  vec2 uv[4] = vec2[4](vec2(0.25, 0.25), vec2(0.75, 0.25), vec2(0.25, 0.75), vec2(0.75, 0.75));
+  // Anchors around the play area (centre 0, radius 1), each on two slow,
+  // incommensurate sines so the drift never visibly repeats.
+  vec2 home[4] = vec2[4](vec2(-0.75, 0.65), vec2(0.8, 0.55), vec2(-0.7, -0.6), vec2(0.75, -0.7));
+  for (int k = 0; k < 4; k++) {
+    float f = float(k);
+    vPal[k] = tone(textureLod(uImg, uv[k], lod).rgb);
+    vec2 a = uTime * vec2(0.037 + 0.006 * f, 0.029 + 0.005 * f) + vec2(1.7, 4.1) * f;
+    vec2 b = uTime * vec2(0.061 - 0.004 * f, 0.053 + 0.007 * f) + vec2(2.3, 0.9) * f;
+    vBlob[k] = home[k] + 0.32 * vec2(sin(a.x), cos(a.y)) + 0.16 * vec2(sin(b.x), cos(b.y));
+  }
 }"#;
 
 const TABLE_FS: &str = r#"
 in vec3 vW; in vec4 vL;
+flat in vec3 vPal[4]; flat in vec2 vBlob[4];
 uniform sampler2D uImg;
 uniform vec2 uBoard;
 uniform vec2 uCenter;
@@ -116,12 +155,23 @@ void main() {
   float lum = dot(g, vec3(0.3, 0.59, 0.11));
   vec3 board = mix(vec3(0.010, 0.008, 0.024), mix(vec3(lum), g, 0.35) * 0.55, uGhost);
   board *= mix(0.55, 1.0, smoothstep(0.0, 0.25, edge));
+  // Mood light in the picture's colours, kept off the board and its margin.
+  vec2 q = (b - uCenter) / uRadius;
+  vec3 glow = vec3(0.0);
+  for (int k = 0; k < 4; k++) {
+    vec2 e = q - vBlob[k];
+    glow += vPal[k] * exp(-dot(e, e) * 2.6);
+  }
+  float off = length(max(max(-b, b - uBoard), 0.0));
+  felt += glow * 0.035 * smoothstep(0.0, max(2.0, uRadius * 0.2), off);
   vec3 col = mix(felt, board, inside);
   float rim = 1.0 - smoothstep(0.0, aa * 2.0 + 0.012, abs(edge));
   col += vec3(0.42, 0.34, 0.75) * rim * 0.35;
   float sh = shadowAt(vL, 0.0008);
   col *= 0.30 + 0.70 * sh;
-  o = vec4(pow(col, vec3(1.0 / 2.2)), 1.0);
+  // Half-step dither: the soft dark gradients band on 8-bit phone screens.
+  float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  o = vec4(pow(col, vec3(1.0 / 2.2)) + (n - 0.5) / 255.0, 1.0);
 }"#;
 
 const PART_VS: &str = r#"#version 300 es
@@ -138,7 +188,7 @@ void main() {
   float kind = iRot.z;
   vec2 c = aCorner;
   vec4 col = iCol;
-  if (kind > 1.5) {
+  if (kind > 1.5 && kind < 2.5) {
     float fl = abs(cos(iRot.y));
     c.x *= fl * 0.9 + 0.1; c.y *= 0.55;
     float s = sin(iRot.x), co = cos(iRot.x);
@@ -162,8 +212,12 @@ void main() {
   } else if (vKind < 1.5) {
     float a = (1.0 - smoothstep(0.2, 1.0, d)) * vCol.a;
     o = vec4(vCol.rgb * a, a);
-  } else {
+  } else if (vKind < 2.5) {
     o = vec4(vCol.rgb * vCol.a, vCol.a);
+  } else {
+    // Ambient mote: an out-of-focus disc, a touch brighter at its rim, added.
+    float a = (1.0 - smoothstep(0.78, 1.0, d)) * (0.7 + 0.3 * smoothstep(0.3, 0.9, d));
+    o = vec4(vCol.rgb * a * vCol.a, 0.0);
   }
 }"#;
 
@@ -381,7 +435,8 @@ impl Renderer {
         self.gl.get_uniform_location(p, name)
     }
 
-    pub fn render(&mut self, cam: &Camera, poses: &[f32], parts: &[f32], sheen: f32) {
+    /// `time` drives the background drift (held fixed when motion is off).
+    pub fn render(&mut self, cam: &Camera, poses: &[f32], parts: &[f32], sheen: f32, time: f32) {
         let gl = &self.gl;
         if self.index_count == 0 {
             gl.clear_color(0.055, 0.047, 0.114, 1.0);
@@ -444,6 +499,7 @@ impl Renderer {
         gl.uniform2f(self.u(t, "uCenter").as_ref(), c.x, c.y);
         gl.uniform1f(self.u(t, "uRadius").as_ref(), (cam.bmax - cam.bmin).length() * 0.5);
         gl.uniform1f(self.u(t, "uGhost").as_ref(), self.ghost);
+        gl.uniform1f(self.u(t, "uTime").as_ref(), time);
         gl.bind_vertex_array(Some(&self.table_vao));
         gl.draw_arrays(GL::TRIANGLES, 0, 6);
 

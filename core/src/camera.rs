@@ -1,5 +1,9 @@
 use glam::{Mat4, Vec2, Vec3, Vec4};
 
+/// Share of the piece area's width and height that panning must keep in view,
+/// so even pushed into a corner about a third of the area stays on screen.
+const KEEP: f32 = 0.58;
+
 pub struct Camera {
     pub target: Vec3,
     pub dist: f32,
@@ -188,15 +192,30 @@ impl Camera {
 
     pub fn pan_by(&mut self, d: Vec2) {
         self.goal = None;
-        let t = self.target.truncate() - d;
-        let slack = (self.bmax - self.bmin) * 0.25;
-        let t = t.clamp(self.bmin - slack, self.bmax + slack);
-        self.target = t.extend(0.0);
+        self.target -= d.extend(0.0);
+        self.clamp_target();
     }
 
     pub fn zoom_by(&mut self, factor: f32) {
         self.goal = None;
         self.dist = (self.dist * factor).clamp(self.fit_dist * 0.22, self.fit_dist * 1.25);
+        self.clamp_target();
+    }
+
+    /// The target may leave the piece area only by as much as the view is
+    /// wider than `KEEP` of it; zoomed in, it can still reach every edge.
+    /// Ground reach is measured from the target to each screen edge; under
+    /// the tilt the near (bottom) side reaches less far than the far side.
+    fn clamp_target(&mut self) {
+        let (p, f) = (self.pitch, self.fovy * 0.5);
+        let x = f.tan() * self.dist * self.aspect();
+        let near = self.dist * (p.sin() - p.cos() * (p - f).tan());
+        let far = self.dist * (p.cos() * (p + f).tan() - p.sin());
+        let keep = (self.bmax - self.bmin) * KEEP;
+        let slack = |reach: f32, k: f32| (reach - k).max(0.0);
+        let lo = self.bmin - Vec2::new(slack(x, keep.x), slack(far, keep.y));
+        let hi = self.bmax + Vec2::new(slack(x, keep.x), slack(near, keep.y));
+        self.target = self.target.truncate().clamp(lo, hi).extend(0.0);
     }
 }
 
@@ -250,6 +269,53 @@ mod tests {
         assert!((hit - p.truncate()).length() < 1e-3, "{hit:?}");
         // The board centre is on screen.
         assert!(s.x > 0.0 && s.x < 800.0 && s.y > 0.0 && s.y < 1200.0);
+    }
+
+    /// Share of a grid over the area at z = 0 that lands on screen.
+    fn on_screen(c: &Camera, bmin: Vec2, bmax: Vec2) -> f32 {
+        let mut n = 0;
+        for i in 0..20 {
+            for j in 0..20 {
+                let p = bmin + (bmax - bmin) * Vec2::new(i as f32 + 0.5, j as f32 + 0.5) / 20.0;
+                let s = c.project(p.extend(0.0));
+                n += (s.x >= 0.0 && s.x <= c.vw && s.y >= 0.0 && s.y <= c.vh) as i32;
+            }
+        }
+        n as f32 / 400.0
+    }
+
+    #[test]
+    fn panning_keeps_the_area_in_view_and_every_corner_reachable() {
+        for (w, h, inset, bmin, bmax) in [
+            (780.0, 1688.0, 0.0, Vec2::new(-0.55, -8.9), Vec2::new(6.55, 3.35)),
+            (780.0, 1688.0, 220.0, Vec2::new(-0.55, -8.9), Vec2::new(6.55, 3.35)),
+            (1600.0, 900.0, 0.0, Vec2::new(-6.0, -0.55), Vec2::new(14.0, 9.55)),
+            (1600.0, 900.0, 120.0, Vec2::new(-6.0, -0.55), Vec2::new(14.0, 9.55)),
+        ] {
+            let mut c = Camera::new();
+            c.resize(w, h);
+            (c.inset_top, c.inset_bottom) = (inset, inset * 0.9);
+            c.fit(bmin, bmax);
+            let fit_target = c.target;
+            c.pan_by(Vec2::ZERO);
+            assert!((c.target - fit_target).length() < 1e-5, "fit view must already satisfy the clamp");
+            for zoom in [1.25, 1.0, 0.6, 0.22] {
+                for dir in [Vec2::new(1.0, 1.0), Vec2::new(-1.0, 1.0), Vec2::new(1.0, -1.0), Vec2::new(-1.0, -1.0)] {
+                    c.fit(bmin, bmax);
+                    c.zoom_by(zoom);
+                    c.pan_by(dir * 100.0);
+                    c.update(0.0);
+                    if zoom >= 1.0 {
+                        let f = on_screen(&c, bmin, bmax);
+                        assert!(f > 0.3, "{w}x{h} zoom {zoom} dir {dir:?}: only {f} on screen");
+                    }
+                    // The far corner in the pan direction must be reachable.
+                    let corner = Vec2::new(if dir.x < 0.0 { bmax.x } else { bmin.x }, if dir.y < 0.0 { bmax.y } else { bmin.y });
+                    let s = c.project(corner.extend(0.0));
+                    assert!(s.x > -1.0 && s.x < w + 1.0 && s.y > -1.0 && s.y < h + 1.0, "{w}x{h} zoom {zoom}: corner {corner:?} at {s:?}");
+                }
+            }
+        }
     }
 
     #[test]

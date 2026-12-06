@@ -1,0 +1,14 @@
+# Draft for /etc/systemd/system/jigsaw-geoip.timer (not installed).
+# DB-IP publishes a new file at the start of each month. Four runs a month: the script
+# exits at once when the current month's file is already installed, so later runs only
+# matter if an earlier download failed.
+[Unit]
+Description=Jigsaw API — monthly geo database refresh
+
+[Timer]
+OnCalendar=*-*-02,09,16,23 04:30:00
+RandomizedDelaySec=2h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -82,7 +82,8 @@ function caption(rec, pendingCount) {
   ].join('\n');
 }
 
-export function createReviewBot({ config, store, log = console }) {
+/** `stats` (optional): { summary(): string } from stats.mjs, for the /stats command. */
+export function createReviewBot({ config, store, stats = null, log = console }) {
   const tg = createTelegramClient(config.tg);
   const admins = new Set(config.tg.adminUserIds.map(String));
   // One or more review chats (comma-separated TG_ADMIN_CHAT_ID); each gets every submission.
@@ -243,12 +244,16 @@ export function createReviewBot({ config, store, log = console }) {
         await reply(r.status === 'removed' ? `🗑 ${arg} unpublished.` : `${arg} is not in the pool.`);
         break;
       }
+      case '/stats':
+        await reply(stats ? stats.summary() : 'Stats are not enabled on this server.');
+        break;
       case '/start':
       case '/help':
         await reply(
           'Jigsaw pool bot.\n' +
             'Send a photo (or an image file) to add it to the pool right away; the caption becomes its title. Any shape works: it is centre-cropped to 4:3.\n' +
-            '/pending — re-send pending submissions\n/pool — list published\n/unpublish <id> — take one down',
+            '/pending — re-send pending submissions\n/pool — list published\n/unpublish <id> — take one down\n' +
+            '/stats — anonymous usage, performance and error summary',
         );
         break;
     }

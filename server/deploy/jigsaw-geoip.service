@@ -1,0 +1,21 @@
+# Draft for /etc/systemd/system/jigsaw-geoip.service (not installed).
+# Refreshes the DB-IP City Lite database used by jigsaw-api for anonymous stats.
+# jigsaw-api re-reads the file within an hour of a change; no restart needed.
+[Unit]
+Description=Jigsaw API — refresh the DB-IP City Lite geo database
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=thathunky
+WorkingDirectory=/home/thathunky/sites/jigsaw/server
+# Only DATA_DIR / GEOIP_DB are read from it.
+EnvironmentFile=-/home/thathunky/sites/jigsaw/server/.env
+ExecStart=/home/thathunky/.local/share/fnm/node-versions/v24.12.0/installation/bin/node scripts/update-geoip.mjs
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/thathunky/sites/jigsaw/server/data

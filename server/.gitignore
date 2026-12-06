@@ -1,3 +1,6 @@
 node_modules/
 data/
 .env
+# Geo database (downloaded by scripts/update-geoip.mjs; never committed)
+*.mmdb
+*.mmdb.gz

@@ -15,14 +15,29 @@ export type Current = {
 export type Progress = {
   v: 1;
   updatedAt: number;
-  /** Highest unlocked index into SIZES. */
+  /** Highest index into SIZES solved through (kept for older builds; nothing is locked now). */
   unlocked: number;
   /** Selected index into SIZES. */
   size: number;
   solved: number;
   /** Best time in seconds per piece count. */
   bests: Record<string, number>;
-  settings: { sound: boolean; haptics: boolean; lang?: 'en' | 'uk' };
+  settings: {
+    sound: boolean;
+    haptics: boolean;
+    lang?: 'en' | 'uk';
+    /** Picture hint (faint picture on the board) in free play; undefined = off. */
+    ghost?: boolean;
+    /** Picture hint in the daily puzzle, kept apart so free play never makes the daily easier;
+     *  undefined = off. */
+    ghostDaily?: boolean;
+    /** Moving background; undefined = on (still forced off by reduced motion). */
+    bg?: boolean;
+    /** Anonymous stats (server README "Stats"); undefined = on. */
+    stats?: boolean;
+    /** The "turn on the picture hint" tip has been shown once. */
+    hintTip?: boolean;
+  };
   /** Tutorial tips already shown (0 = none). */
   tutorial: number;
   current: Current | null;

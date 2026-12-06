@@ -43,10 +43,18 @@ server/
   src/auth.mjs        OIDC id_token / Mini App initData / legacy widget verification, oauth.telegram.org client
   src/progress.mjs    progress validation + merge rules
   src/db.mjs          SQLite (node:sqlite): users, sessions, oauth states, progress
+  src/stats.mjs       anonymous stats routes (/api/stats/*), validation, public aggregates
+  src/stats-db.mjs    stats SQLite (data/stats.db): solves, events, the day's salt
+  src/stats-report.mjs  the bot's /stats summary
+  src/geo.mjs         IP -> country/region/city from the DB-IP City Lite MMDB
+  src/ua-regions.mjs  the 27 units of Ukraine: ISO codes, names, geo-DB name variants
+  scripts/update-geoip.mjs  download/refresh the geo DB (monthly)
+  test/stats.test.mjs stats validation, limits, privacy, aggregates, geo mapping, /stats
   test/flow.test.mjs  end-to-end test against a mock Telegram Bot API
   test/{auth,progress,sync,client-sync}.test.mjs  login hashes/tokens, merge rules, login+sync end to end, web/src/sync.ts on two devices
   deploy/jigsaw-api.service   systemd unit draft
   deploy/Caddyfile.snippet     additions to the jigsaw site block
+  deploy/jigsaw-geoip.{service,timer}  monthly geo DB refresh (drafts, not installed)
   data/               runtime state, gitignored: pending/ (private), community/ (served)
 ```
 
@@ -239,6 +247,231 @@ The session cookie is `__Host-jg_sid`: HttpOnly, Secure, SameSite=Lax, Path=/, 1
 3. Put the **Client Secret** in `.env` as `TG_LOGIN_CLIENT_SECRET`. If the Client ID is not the bot's numeric id, also set `TG_LOGIN_CLIENT_ID`. If the login bot is not the review bot, set `TG_LOGIN_BOT_TOKEN` (used for Mini App and widget hashes).
 4. Restart the service. `GET /api/me` should then show `"login":{"web":true,…}`.
 
+## Stats
+
+Anonymous statistics: how fast puzzles are solved and roughly where (oblast and city of Ukraine, from the IP, server side), shown on a public page with a map of Ukraine; plus usage, performance and error counts for the owner (bot command `/stats`, never public). Code: `src/stats.mjs` (routes, validation, public aggregates), `src/stats-db.mjs` (SQLite), `src/stats-report.mjs` (`/stats` text), `src/geo.mjs` + `src/ua-regions.mjs` (IP → place). Data goes to `data/stats.db`, a separate SQLite file from `sync.db`.
+
+### Privacy design
+
+**Stored**, per finished puzzle: UTC date and hour it arrived, kind (daily/free), the daily's date, pieces, seconds, best combo, picture key (a public pack/community picture id, or the literal `photo` / `scene`), hint on/off, country / Ukrainian region / city, platform and browser family, in-Telegram, installed, 2-letter language, and a **day-salted device hash**. Events store the same coarse facts plus their few typed fields (below), without the city.
+
+**Never stored or logged:** the IP address (it is used in memory for the rate limiter and the geo lookup, then dropped), the User-Agent (reduced to families like `android`/`chrome`), the raw device id, any name or Telegram id, timestamps finer than the hour, URLs, stack traces, the full WebGL renderer string (reduced to a family like `adreno-6xx`). There is no login link: stats work without login and the session cookie is not read.
+
+**Device hash:** the client sends a random id it made up once. The server stores only `HMAC-SHA256(salt, id)` (16 hex chars). The salt is 32 random bytes, kept in a one-row table and **replaced at every UTC midnight**: the old row is deleted with `secure_delete` on and the WAL is truncated, so it does not linger on disk. Counts of unique devices **per day** work (also across a restart that day); linking a device across days does not, for us either. A 7-day figure is therefore "device-days" (the sum of daily uniques), not unique devices. The same hash also drops a second solve of the same daily from the same device within one UTC day. That is best-effort only (the hash changes at 00:00 UTC, 02:00 in Kyiv): the client not sending replays is the real guard.
+
+**Public figures** are aggregates only. Any time figure (median, best, pace) for a bucket with **fewer than 3 solves is `null`**; the count is still shown. Cities with fewer than 3 solves are not listed.
+
+**Retention:** raw events older than `STATS_EVENT_RETENTION_DAYS` (180) are deleted by an hourly job; solves are kept (set `STATS_SOLVE_RETENTION_DAYS` > 0 to prune them too).
+
+**Caddy** has no `log` directive for this site, so no access log records IPs. Keep it that way, or the "IP never logged" promise only holds for this service.
+
+The `web/` privacy text should say, roughly: "We count finished puzzles and app usage anonymously: time, size, approximate region/city worked out from your IP address (the address itself is not kept), device type. No account or name is attached. Location data: IP Geolocation by DB-IP."
+
+### IP → place (geo database)
+
+[DB-IP "IP to City Lite"](https://db-ip.com/db/download/ip-to-city-lite), MMDB format, **CC BY 4.0**, monthly, no account or key. **Attribution is required** on pages that show results: a link `<a href="https://db-ip.com">IP Geolocation by DB-IP</a>`. The public endpoint returns it in `attribution`.
+
+- `scripts/update-geoip.mjs` downloads `dbip-city-lite-YYYY-MM.mmdb.gz` (current month, else last month), checks it opens and answers a lookup, and renames it into place atomically at `GEOIP_DB` (default `data/geoip/dbip-city-lite.mmdb`, ~125 MB, gitignored). It exits early if this month's file is installed; `--force` re-downloads.
+- The service re-reads the file within an hour of it changing: **no restart after a refresh**. It costs about 125 MB of RAM (read into memory; measured RSS ~220 MB for the whole service in a test run, under the unit's `MemoryMax=600M`).
+- **Missing file:** the service starts and works; every place is `null` (counted as "unknown").
+- Read with [`mmdb-lib`](https://github.com/runk/mmdb-lib) (MIT, no dependencies, the reader inside the `maxmind` package).
+- Mapping: DB-IP gives English subdivision names, not codes, in many spellings ("Kyiv City", "Kharkivs’ka Oblast’", "Odessa", "Transcarpathia"…). `src/ua-regions.mjs` maps every name in the 2026-12 file to ISO 3166-2 (tested). Bare "Kyiv" is the **oblast** (UA-32); "Kyiv City" is UA-30. DB-IP files Crimea and Sevastopol under RU; they are recorded as `UA` / `UA-43` / `UA-40`. Cities lose district suffixes ("Kyiv (Pechers'kyi district)" → "Kyiv"). Private, loopback and malformed IPs give nulls. IPv4 and IPv6.
+
+Monthly refresh: `deploy/jigsaw-geoip.service` + `deploy/jigsaw-geoip.timer` (drafts, not installed) run the script on the 2nd, 9th, 16th and 23rd; only the first run of a month downloads.
+
+### API contract (for the `web/` owner)
+
+All three routes are same-origin. Clients should ignore every response of the two POSTs, never retry them, and never show their errors.
+
+#### Sending
+
+```ts
+function stat(path: '/api/stats/solve' | '/api/stats/event', body: object) {
+  const s = JSON.stringify(body);
+  try {
+    if (navigator.sendBeacon?.(path, s)) return;  // a string goes as text/plain;charset=UTF-8
+  } catch {}
+  fetch(path, { method: 'POST', body: s, keepalive: true, headers: { 'content-type': 'text/plain' } }).catch(() => {});
+}
+```
+
+**Request rules (both POSTs):**
+- Body: one JSON object, at most **2048 bytes**.
+- `Content-Type`: `text/plain` (any charset), `application/json`, or none. Anything else is 415.
+- If an `Origin` header is present, it must be in `ALLOWED_ORIGINS`.
+- Unknown fields are dropped anywhere. Wrong types or out-of-range values make the whole body invalid; nothing is coerced.
+
+**Responses (both POSTs):**
+
+| Status | Body | When |
+|---|---|---|
+| 204 | none; header `X-Stats: stored` | Recorded. |
+| 204 | none; `X-Stats: invalid` | Failed validation, or not JSON. Dropped quietly. |
+| 204 | none; `X-Stats: duplicate` | A second solve of the same daily from the same device within the same UTC day. Dropped. |
+| 204 | none; `X-Stats: limited` | Rate limited. Dropped. |
+| 403 | `{"error":"bad_origin"}` | Wrong `Origin`. |
+| 405 | `{"error":"method_not_allowed"}` | Not POST. |
+| 413 | `{"error":"too_large"}` | Body over 2048 bytes. |
+| 415 | `{"error":"expected_json"}` | Another content type (e.g. form-encoded). |
+
+Rate limits (in memory; the per-IP ones count every attempt, valid or not, and an IPv6 client counts per /64): solves 60 per IP per hour and 400 per day, 30 per device per hour; events 600 per IP per hour and 200 per device per hour; 20 000 accepted posts per hour in total. All configurable (`.env.example`).
+
+**`client` object** (optional, on both POSTs; send it every time):
+
+| Field | Type | Rule |
+|---|---|---|
+| `device` | string | 16–64 chars of `[A-Za-z0-9_-]`. A random id generated once and kept in `localStorage` (e.g. 16 random bytes, base64url). Never derive it from anything about the device or account. Other values are ignored (the body is still accepted). |
+| `lang` | string | The UI language. Only the first two letters, lower-cased, are kept (`uk`, `en`). |
+| `tg` | boolean | Running inside Telegram (Mini App / Telegram's in-app browser). |
+| `pwa` | boolean | Installed: `matchMedia('(display-mode: standalone)').matches` or `navigator.standalone`. |
+
+Non-boolean `tg`/`pwa` and bad `lang` are stored as unknown; they do not invalidate the body. Platform and browser families are worked out on the server from the `User-Agent`; do not send them.
+
+#### `POST /api/stats/solve`
+
+Send once when a puzzle is finished: free play every time, the daily only the first time it is solved that day (not replays of an already-solved daily).
+
+| Field | Type | Required | Rule |
+|---|---|---|---|
+| `kind` | `"daily"` \| `"free"` | yes | |
+| `pieces` | integer | yes | One of 24, 35, 48, 70, 100, 150, 216. |
+| `secs` | number | yes | Play time in seconds, ≥ `ceil(pieces × 0.5)` (24 → 12, 216 → 108) and ≤ 172 800 (48 h). Rounded to whole seconds. |
+| `combo` | integer | no (0) | Best combo, 0 … `pieces`. |
+| `picture` | string | no | The picture key: `pack:<id>` or `<id>` for pack and community pictures (`lofi-canal-dusk`, `c261205-ab2cdefg`), `photo` for the player's own photo, `scene` / `scene:<n>` for a generated scene. Anything else is stored as unknown (not an error). Never send a file name or title. |
+| `day` | string | for `daily` | The daily's date, `YYYY-MM-DD`, as the game computes it (`dateKey()`, the player's local date). Must be within one day of the server's UTC date, and `pieces` must equal that date's daily size (the `WEEK` table in `web/src/daily.ts`, copied in `src/stats.mjs`). Ignored for `free`. |
+| `hint` | boolean | no (false) | The picture hint (ghost) was on. |
+| `client` | object | no | See above. |
+
+```json
+{ "kind": "daily", "pieces": 70, "secs": 412.6, "combo": 5, "picture": "daily:2026-12-06", "day": "2026-12-06", "hint": false,
+  "client": { "device": "q3Jx0k6bS8m2vY1tZp4wLA", "lang": "uk", "tg": false, "pwa": true } }
+```
+(`daily:…` as `picture` is fine; it is stored as unknown, the `day` already says which picture it was.)
+
+#### `POST /api/stats/event`
+
+`type` picks the shape. Only the fields listed for that type are kept.
+
+| `type` | When | Fields |
+|---|---|---|
+| `open` | Once per app load. | `vw`, `vh` (numbers, CSS px of the viewport; stored only as a bucket `xs`/`s`/`m`/`l`/`xl` by the short side + `port`/`land`; both needed, else stored as unknown). |
+| `start` | A new puzzle begins (not when a saved one is restored). | `kind` (`daily`\|`free`), `pieces` (one of the sizes). Both required. |
+| `abandon` | The player leaves an unfinished puzzle for another one or the menu. | `kind`, `pieces` (required), `secs` (optional, 0–172 800). |
+| `perf` | Once per puzzle, at the solve or after about 20 s of play. | `pieces` (required), `ftAvg` (required, mean frame time ms, 0.1–1000), `ftP95` (required, 95th percentile ms, 0.1–2000), `dpr` (optional, 0.25–8, kept to 0.25), `loadMs` (optional, ms from navigation start to the first rendered frame, i.e. wasm + first frame, 0–120 000), `renderer` (optional string: `UNMASKED_RENDERER_WEBGL` if available, else `RENDERER`; stored only as a family such as `adreno-6xx`, `mali-g7x`, `apple`, `intel`, `nvidia`, `amd`, `powervr`, `swiftshader`, `software`, `masked`, `other`), `safe` (boolean, `?gl=safe` in use). |
+| `error` | Once per error class per page load. | `code` (required): lower-case words joined by `-`, at most 6 words and 40 chars. Use a fixed list, e.g. `webgl-unsupported`, `webgl-context-lost`, `wasm-init-failed`, `wasm-panic`, `image-load-failed`, `photo-decode-failed`, `storage-failed`, `sync-failed`, `sw-failed`, `unhandled-error`. Messages, stacks and URLs are rejected. |
+
+Every event may carry `client`. Completion rate in `/stats` is solves ÷ `start` events, so send `start` for every puzzle you later report as a solve.
+
+#### `GET /api/stats/public[?day=YYYY-MM-DD]`
+
+Aggregates for the public page. `200`, JSON, `Cache-Control: public, max-age=<s>`; computed at most once per 60 s (`STATS_PUBLIC_CACHE_S`) per `day`. `day` picks the daily shown in `daily`: pass the game's local `dateKey()`. It must be within one day of today's date in Kyiv (Europe/Kyiv); otherwise, or without it, Kyiv's date is used. Fetch it network-first; do not precache it in the service worker.
+
+```jsonc
+{
+  "v": 1,
+  "generated": "2026-12-06T10:00:00.000Z",
+  "today": "2026-12-06",            // UTC date used for totals.today
+  "minSolves": 3,                   // time figures need at least this many solves
+  "attribution": [
+    { "text": "IP Geolocation by DB-IP", "url": "https://db-ip.com", "licence": "CC BY 4.0" },     // REQUIRED on the page, as a link
+    { "text": "Made with Natural Earth", "url": "https://www.naturalearthdata.com", "licence": "Public domain" }
+  ],
+  "totals": { "solves": 1520, "today": 48, "daily": 610 },   // all-time, today (UTC), all-time daily solves
+  "sizes": {                        // always all 7 sizes, keys are strings
+    "24":  { "solves": 400, "median": 95, "best": 31 },     // seconds
+    "216": { "solves": 2,   "median": null, "best": null }  // < 3 solves: count only
+  },
+  "regions": {                      // ISO 3166-2 code -> data; only units with ≥ 1 solve
+    "UA-46": {
+      "solves": 210,
+      "pace": 0.94,                 // see below; null if < 3 solves count towards it
+      "sizes": { "24": { "solves": 80, "median": 90 }, "150": { "solves": 1, "median": null } },  // only sizes with ≥ 1 solve
+      "cities": [ { "name": "Lviv", "solves": 150 }, { "name": "Drohobych", "solves": 7 } ]       // top 5, each ≥ 3 solves
+    }
+  },
+  "outside": { "solves": 120, "pace": 1.05 },   // located outside Ukraine
+  "unknown": { "solves": 30,  "pace": 1.1 },    // no location: private IP, no geo DB, or in Ukraine but region not mapped
+  "daily": {
+    "day": "2026-12-06", "pieces": 70,
+    "solves": 48, "median": 640, "best": 301,
+    "regions": { "UA-30": { "solves": 12, "median": 600, "best": 301 }, "UA-61": { "solves": 1, "median": null, "best": null } },
+    "outside": { "solves": 3, "median": 700, "best": 520 },
+    "unknown": { "solves": 0, "median": null, "best": null }
+  }
+}
+```
+
+- **Every time figure is `null` when its bucket has fewer than 3 solves.** Render the count only.
+- Medians of an even count are the mean of the middle two, rounded to whole seconds. `best` is the fastest time.
+- **`pace`** compares regions fairly when players pick different sizes. Each solve gets `secs ÷ (median time of all players at that size)`; a region's pace is the median of those ratios, to 2 decimals. 1.0 is typical; 0.9 means about 10% faster than typical. Only sizes whose overall median is public (≥ 3 solves) count. Seconds per piece was rejected because time per piece grows with size, so it would rank regions by which sizes they play.
+- Region codes are the 27 keys of `web/public/ua-regions.json`. Kyiv city (`UA-30`) and Kyiv oblast (`UA-32`) are separate; Crimea is `UA-43`, Sevastopol `UA-40`.
+- `cities` names are English as the geo DB gives them, with spellings of the big cities folded (Odesa, Zaporizhzhia, Mykolaiv, Kyiv…).
+
+### Map of Ukraine: `web/public/ua-regions.json`
+
+Built by `scripts/build-ua-map.mjs` (run from the repo root: `node scripts/build-ua-map.mjs [--src file] [--png preview.png]`; it downloads the source when `--src` is not given). ~16 KB, ~6.5 KB gzipped.
+
+```jsonc
+{
+  "viewBox": "0 0 1000 677",
+  "fillRule": "evenodd",            // use fill-rule="evenodd" (Kyiv oblast has a hole for Kyiv city)
+  "projection": "Lambert conformal conic, …",
+  "source": "Natural Earth 1:10m Admin 1 – States, Provinces v5.1.2 …", "licence": "Public domain", "attribution": "Made with Natural Earth",
+  "regions": {
+    "UA-05": { "name_en": "Vinnytsia Oblast", "name_uk": "Вінницька область", "d": "M…l…z", "c": [369, 300] },
+    …                                // 24 oblasts, then UA-43 Crimea; UA-30 Kyiv and UA-40 Sevastopol come last so they draw on top
+  }
+}
+```
+
+`d` is SVG path data in viewBox units; `c` is a label/marker point well inside the shape. Kyiv city and Sevastopol are about 10 px across at 350 px wide: give them a marker at `c` or a minimum tap target.
+
+- **Source:** [Natural Earth](https://www.naturalearthdata.com/) 1:10m admin-1 v5.1.2, **public domain** (credit "Made with Natural Earth" is a courtesy). The 27 units are taken by ISO 3166-2 code. Natural Earth's attribute table files Crimea and Sevastopol under Russia (`adm0_a3 = RUS`); the script ignores that attribute, and the geometry is complete, so the map shows Ukraine's **internationally recognised borders** with Crimea, Sevastopol, Donetsk and Luhansk oblasts as part of Ukraine. The download is pinned by SHA-256.
+- geoBoundaries UKR ADM1 (OpenStreetMap, ODbL) was tried first. Its boundaries run out to the 12-mile sea limit, which made Crimea and the Black Sea coast look swollen, so it was dropped.
+- **Processing:** shared borders are detected from identical vertices and simplified once (Douglas-Peucker, ends pinned), so neighbours never get gaps or slivers. Projection: Lambert conformal conic (parallels 46°N and 51°N, origin 48.5°N 31.5°E). Integer coordinates in a 1000-wide viewBox, relative path commands. Two islets under ~40 units² are dropped.
+
+### Owner view: `/stats` in the bot
+
+Admin chat only (same check as the other commands). A plain-text summary, about 25 lines:
+
+```
+📊 Jigsaw stats · 2026-12-06 (UTC)
+Today: 120 opens · 85 devices · 40 starts · 31 solves · 6 abandons
+7 days: 900 opens · 610 device-days · 300 starts · 250 solves · 40 abandons
+Completion (7d): 83% solved · 13% abandoned (of starts)
+
+By size (7d): starts → solves · median
+  24: 80 → 75 (94%) · 1:52
+ …
+Opens (7d): Telegram 40% · browser 60% · installed 12%
+Platforms: android 55% · ios 30% · windows 10% · …
+Top regions (7d solves): Kyiv 80 · Lviv 30 · abroad 12 · unknown 5 · …
+Frame ms by GPU (7d): median avg / p95 (n)
+ adreno-6xx: 14.2 / 25.1 (40)
+ …
+Load to first frame: median 1.2 s · p95 3.4 s
+gl=safe: 3 of 90 perf reports
+Errors (7d): webgl-context-lost 5 · wasm-init-failed 1
+Geo DB: DBIP-City-Lite 2026-12-01
+```
+
+Days are UTC. "devices" counts today's unique device hashes; "device-days" is the 7-day sum of daily uniques (see "Device hash").
+
+### Deploy (owner)
+
+```bash
+cd /home/thathunky/sites/jigsaw/server
+pnpm install --ignore-workspace --frozen-lockfile   # adds mmdb-lib
+node --env-file=.env scripts/update-geoip.mjs       # ~60 MB download into data/geoip/ (honours DATA_DIR/GEOIP_DB)
+sudo systemctl restart jigsaw-api                   # loads the new code (creates data/stats.db)
+curl -s https://jigsaw.dobrovolskyi.com.ua/api/stats/public | head -c 300
+# optional, monthly refresh:
+sudo cp deploy/jigsaw-geoip.service deploy/jigsaw-geoip.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now jigsaw-geoip.timer
+```
+
+The Caddy `handle /api/*` block already proxies these routes; nothing to change there. Then send `/stats` to the bot.
+
 ## Configuration
 
 See `.env.example`. The main settings are `TG_BOT_TOKEN`, `TG_ADMIN_CHAT_ID`, `PORT` (default 4330), `DATA_DIR` (default `server/data`), `ALLOWED_ORIGINS`, `IP_HEADER`, the rate limits, `MAX_PENDING` and `PENDING_TTL_DAYS`. Without a token, submissions still queue up and are sent to Telegram once the bot is configured: the hourly sweep and each start re-send anything that never reached Telegram.
@@ -260,6 +493,7 @@ The tests cover:
 - non-admin and path-traversal callbacks
 - double approve
 - re-notifying after a restart
+- stats: body validation, rate limits, no IP/User-Agent/raw device id on disk, the daily salt, the < 3 threshold, aggregates, geo name mapping (every DB-IP spelling), a missing geo DB, `/stats` (`GEOIP_TEST_DB=<file>` adds a check against the real DB-IP file)
 
 `deploy/Caddyfile.snippet` was also checked with `caddy validate` merged into `../deploy/Caddyfile.jigsaw`, and run locally in front of the service (API proxy, `/community/` headers, pending dir not reachable).
 

@@ -5,7 +5,7 @@ import init, { Game } from './wasm/jigsaw_core.js';
 import { haptic, setHaptics } from './feel/haptics';
 import { sfx, setSound, unlockAudio } from './feel/audio';
 import { placeholderScene } from './placeholder';
-import { detectLang, getLang, setLang, t, type Key } from './i18n';
+import { detectLang, getLang, setLang, t, type Key, type Lang } from './i18n';
 import {
   SIZES, decodeState, encodeState, loadPhoto, loadProgress, persistStorage, savePhoto, saveProgress, savedPlaced,
   type Current, type Progress,
@@ -13,6 +13,8 @@ import {
 import { dailyPieces, dailySeed, dateKey, dayNumber, pruneDaily, streak } from './daily';
 import { composeShare } from './share';
 import { initSync, login, logout, push, type SyncUser } from './sync';
+import { FrameSampler, configureStats, rendererName, statError, statEvent, statSolve, watchErrors } from './stats';
+import { closeStats, openStats, renderStats } from './statsPage';
 
 // Event codes from core/src/sim.rs (`ev`).
 const EV = { PICKUP: 1, DROP: 2, SNAP: 3, IMPACT: 4, MAGNET: 5, EDGE: 6, COMPLETE: 7, PROGRESS: 8 } as const;
@@ -22,7 +24,20 @@ type Picture = { key: string; bitmap: ImageBitmap };
 /** free: menu ladder; daily: today's puzzle, first time; replay: today's puzzle again. */
 type Kind = 'free' | 'daily' | 'replay';
 /** A picture from the build-time pack (/packs/) or the live pool the bot fills (/community/). */
-type PackEntry = { id: string; files: { webp2048: string }; added?: string; base: string };
+type PackEntry = {
+  id: string;
+  title?: string;
+  /** lofi, cozy, landscape, ukrainian, xmas (pack); community, curated (pool). */
+  style?: string;
+  by?: string | null;
+  files: { webp2048: string; webp1024?: string; thumb?: string };
+  added?: string;
+  base: string;
+};
+/** Persisted on/off settings the toggle rows drive. ghostHere is the picture hint for the
+ *  puzzle being played (free play and the daily keep separate keys). */
+type ToggleKey = 'sound' | 'haptics' | 'ghost' | 'ghostDaily' | 'bg' | 'stats' | 'ghostHere';
+const GHOST = 0.22;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -30,20 +45,33 @@ const rand = () => (Math.random() * 2 ** 31) | 0;
 
 const progress: Progress = loadProgress();
 setLang(detectLang(progress.settings.lang));
+configureStats({ enabled: progress.settings.stats !== false, lang: getLang() });
+watchErrors();
+statEvent({ type: 'open', vw: innerWidth, vh: innerHeight });
 
 async function main() {
-  await init();
   const canvas = $<HTMLCanvasElement>('c');
-  let game: Game;
-  try {
-    game = new Game(canvas);
-  } catch (e) {
+  const fail = (e: unknown) => {
     const err = $('err');
     err.hidden = false;
     err.textContent = t('err.webgl');
     console.error(e);
-    return;
+  };
+  try {
+    await init();
+  } catch (e) {
+    statError('wasm-init-failed');
+    return fail(e);
   }
+  const glSafe = new URLSearchParams(location.search).get('gl') === 'safe';
+  let game: Game;
+  try {
+    game = new Game(canvas, glSafe);
+  } catch (e) {
+    statError('webgl-unsupported');
+    return fail(e);
+  }
+  canvas.addEventListener('webglcontextlost', () => statError('webgl-context-lost'));
   persistStorage();
 
   // ---- sizing ---------------------------------------------------------
@@ -140,6 +168,7 @@ async function main() {
         return { key, bitmap: await fitBitmap(await createImageBitmap(blob)) };
       }
     } catch (e) {
+      statError('image-load-failed');
       console.error(e);
     }
     return null;
@@ -155,16 +184,62 @@ async function main() {
 
   // ---- state ----------------------------------------------------------
   let mode: 'menu' | 'play' = 'menu';
-  let menuPic: Picture = (await loadPicture(nextPictureKey()))!;
+  // A painted scene if the first picture cannot be fetched (offline, pack missing).
+  let menuPic: Picture = (await loadPicture(nextPictureKey())) ?? (await loadPicture('scene:3'))!;
   let playPic: Picture | null = null;
   let playSeed = 0;
-  let playPieces = SIZES[progress.size];
+  const sizeIdx = () => Math.max(0, Math.min(SIZES.length - 1, Math.round(progress.size) || 0));
+  const sizeNow = () => SIZES[sizeIdx()];
+  let playPieces = sizeNow();
   let playKind: Kind = 'free';
   let playDay = '';
   let starting = false;
+  // ---- stats for the puzzle on the table (kinds daily/free; replays are never reported) ----
+  /** A new puzzle (not a restored one) waits for its first move to count as started. */
+  let startPending = false;
+  /** The picture hint was on at some point during this puzzle. */
+  let hintUsed = false;
+  const frameStats = new FrameSampler();
+  const statKind = (): 'daily' | 'free' | null => (playKind === 'replay' ? null : playKind);
+  /** What the stats get for a picture: never a file name, title or anything from a photo. */
+  const statPicture = (key: string): string =>
+    key === 'photo' ? 'photo'
+    : key.startsWith('scene:') ? 'scene'
+    : key.startsWith('daily:') ? statPicture(dailyKey(key.slice(6)))
+    : key;
+  /** Puzzles already reported as left in this page load (Exit, Continue, Exit again). */
+  const abandoned = new Set<string>();
+  /** The player leaves a started, unfinished puzzle (Exit, Restart). */
+  function statAbandon() {
+    const kind = statKind();
+    if (mode !== 'play' || !kind || !game.started() || game.complete()) return;
+    const id = `${kind}:${playPieces}:${playSeed}`;
+    if (abandoned.has(id)) return;
+    abandoned.add(id);
+    statEvent({ type: 'abandon', kind, pieces: playPieces, secs: Math.min(172_800, Math.round(game.elapsed())) });
+  }
+  let loadMs: number | undefined;
+  let renderer: string | undefined | null = null;
+  function statPerf() {
+    if (frameStats.sent) return;
+    const sum = frameStats.summary();
+    if (!sum) return;
+    frameStats.sent = true;
+    if (renderer === null) renderer = rendererName(canvas);
+    statEvent({
+      type: 'perf', pieces: playPieces, ftAvg: sum[0], ftP95: sum[1],
+      dpr: Math.round(dpr() * 4) / 4, ...(loadMs !== undefined ? { loadMs } : {}),
+      ...(renderer ? { renderer } : {}), safe: glSafe,
+    });
+  }
   let busy = false;
-
-  const sizeNow = () => SIZES[Math.min(progress.size, progress.unlocked)];
+  /** Bumped whenever the menu preview is reloaded, so a stale "preview complete" does not
+   *  start a puzzle for a picture that is no longer shown. */
+  let menuGen = 0;
+  let sheetOpen: 'settings' | 'pause' | 'gallery' | 'stats' | null = null;
+  /** The player picked a picture or size in this menu visit: Play becomes the main action
+   *  and a saved run moves to the secondary link. */
+  let wantNew = false;
 
   function applyInsets(refit: 0 | 1 | 2) {
     if (mode === 'menu') {
@@ -183,6 +258,11 @@ async function main() {
     applyInsets(1);
   }).observe(canvas);
   fit();
+  // The start screen's controls change height with the language, the saved run and the
+  // daily's state: keep the preview framed between them.
+  const menuRO = new ResizeObserver(() => { if (mode === 'menu' && !$('menu').hidden) applyInsets(2); });
+  menuRO.observe(document.querySelector('.menu-top')!);
+  menuRO.observe(document.querySelector('.menu-bottom')!);
 
   // ---- saving + sync ----------------------------------------------------
   // Local storage is the source of truth; when logged in with Telegram the
@@ -211,16 +291,9 @@ async function main() {
     if (merged === progress) return;
     Object.assign(progress, merged);
     saveProgress(progress); // local copy only: no push loop
-    setSound(progress.settings.sound);
-    setHaptics(progress.settings.haptics);
-    $('snd').setAttribute('aria-pressed', String(progress.settings.sound));
-    $('hap').setAttribute('aria-pressed', String(progress.settings.haptics));
-    if (progress.settings.lang && progress.settings.lang !== getLang()) setLang(progress.settings.lang);
-    if (mode === 'menu') {
-      renderChips();
-      renderResume();
-      renderDaily();
-    }
+    if (progress.settings.lang && progress.settings.lang !== getLang()) switchLang(progress.settings.lang);
+    else applySettings();
+    if (mode === 'menu') renderMenu();
   }
 
   function snapshot() {
@@ -252,36 +325,33 @@ async function main() {
   // ---- menu -----------------------------------------------------------
   const click = () => { unlockAudio(); sfx.ui(); haptic('ui'); };
 
-  function renderChips() {
-    const chips = $('chips');
-    chips.replaceChildren();
-    SIZES.forEach((n, i) => {
-      const b = document.createElement('button');
-      b.className = 'key chip';
-      b.textContent = String(n);
-      b.setAttribute('role', 'radio');
-      b.setAttribute('aria-checked', String(i === progress.size));
-      if (i > progress.unlocked) {
-        b.disabled = true;
-        b.title = t('menu.locked', { n: SIZES[i - 1] });
-        b.setAttribute('aria-label', `${n}. ${b.title}`);
-      }
-      b.addEventListener('click', () => {
-        progress.size = i;
-        persist();
-        click();
-        renderChips();
-      });
-      chips.append(b);
-    });
-    chips.querySelector('[aria-checked="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  /** The daily's piece count: the same for everyone that day, whatever the stepper says. */
+  const dailySize = (day: string) => dailyPieces(day);
+
+  /** Name shown under the preview. */
+  function pictureTitle(key: string): string {
+    if (key === 'photo') return t('pic.photo');
+    if (key.startsWith('pack:')) return allPictures.find((e) => e.id === key.slice(5))?.title || t('pic.untitled');
+    return t('pic.scene');
   }
 
-  function renderResume() {
-    const r = $('resume');
-    const p = progress.current && savedPlaced(progress.current);
-    r.hidden = !p;
-    if (p) r.textContent = t('menu.resume', { placed: p[0], total: p[1] });
+  /** Start screen: picture, piece count, the one main action, today's daily. */
+  function renderMenu() {
+    $('picTitle').textContent = pictureTitle(menuPic.key);
+    const i = sizeIdx();
+    $('sizeN').textContent = String(SIZES[i]);
+    $<HTMLButtonElement>('sizeDown').disabled = i === 0;
+    $<HTMLButtonElement>('sizeUp').disabled = i === SIZES.length - 1;
+    const run = progress.current && savedPlaced(progress.current);
+    const cont = run ? t('menu.continue', { placed: run[0], total: run[1] }) : '';
+    const resumeFirst = !!run && !wantNew;
+    $('play').textContent = resumeFirst ? cont : t('menu.play');
+    $('play').dataset.action = resumeFirst ? 'resume' : 'play';
+    const alt = $('playAlt');
+    alt.hidden = !run;
+    alt.textContent = resumeFirst ? t('menu.newPuzzle') : cont;
+    alt.dataset.action = resumeFirst ? 'play' : 'resume';
+    renderDaily();
   }
 
   function renderDaily() {
@@ -291,42 +361,48 @@ async function main() {
     const run = progress.dailyRun && savedPlaced(progress.dailyRun);
     const s = streak(progress.daily, day);
     const b = $('daily');
-    b.classList.toggle('primary', done === undefined);
-    $('dailyTitle').textContent = done === undefined ? t('menu.daily', { num: dayNumber(day) }) : t('menu.dailyDone', { time: fmt(done) });
-    $('dailySub').textContent =
-      done !== undefined ? t('menu.dailyAgain')
-      : run ? t('menu.dailyContinue', { placed: run[0], total: run[1] })
-      : t('menu.dailySub', { n: dailyPieces(day) });
+    b.classList.toggle('fresh', done === undefined);
+    // The daily's own size is always on its main line: it does not follow the stepper above.
+    const num = dayNumber(day);
+    $('dailyTitle').textContent =
+      done !== undefined ? t('menu.dailyDone', { time: fmt(done) })
+      : run ? t('menu.dailyProgress', { num, placed: run[0], total: run[1] })
+      : t('menu.dailyTitle', { num, n: dailySize(day) });
+    $('dailySub').textContent = t(done !== undefined ? 'menu.dailyAgain' : run ? 'menu.dailyContinue' : 'menu.dailySub');
     const st = $('dailyStreak');
     st.hidden = s === 0;
     $('streakN').textContent = String(s);
     st.setAttribute('aria-label', t('menu.streak', { d: s }));
   }
 
-  function enterMenu() {
+  /** `fresh`: the player just picked this picture, so Play leads even with a saved run. */
+  function enterMenu(fresh = false) {
+    closeSheet();
     mode = 'menu';
+    wantNew = fresh;
+    menuGen++;
     $('menu').hidden = false;
     $('hud').hidden = true;
     $('card').hidden = true;
     $('pool').hidden = true;
     $('combo').hidden = true;
     hideTip();
-    renderChips();
-    renderResume();
-    renderDaily();
+    renderMenu();
+    applyGhost();
     applyInsets(0);
     game.load(menuPic.bitmap, MENU_PIECES, rand());
     game.preplace_all_but(Math.floor(Math.random() * MENU_PIECES));
     starting = false;
   }
 
-  /** The preview's last piece went in: it shatters into the real puzzle. */
-  async function startFromPreview() {
+  /** The preview's last piece went in: it shatters into the real puzzle. A saved run stays
+   *  saved until the new puzzle has its first move (snapshot() replaces it then). */
+  async function startFromPreview(gen: number) {
     // The 520 ms pause before this runs leaves time to pick something else from the menu.
-    if (starting || busy || mode !== 'menu' || game.total() !== MENU_PIECES) return;
+    if (gen !== menuGen || starting || busy || sheetOpen || mode !== 'menu' || game.total() !== MENU_PIECES) return;
     starting = true;
-    progress.current = null;
     enterPlay('free', menuPic, sizeNow(), rand());
+    startPending = true;
     game.load_from_preview(menuPic.bitmap, playPieces, playSeed);
     game.burst();
     sfx.burst();
@@ -336,22 +412,40 @@ async function main() {
     menuPic = (await loadPicture(nextPictureKey())) ?? menuPic;
   }
 
+  /** Makes `key` the start screen's picture (shuffle, gallery). Older picks that finish
+   *  loading late are dropped. */
+  let pickGen = 0;
+  async function pickPicture(key: string) {
+    if (starting || busy || mode !== 'menu') return;
+    const gen = ++pickGen;
+    const pic = await loadPicture(key);
+    if (!pic || gen !== pickGen || starting || mode !== 'menu') return;
+    menuPic = pic;
+    enterMenu(true);
+  }
+
   function enterPlay(kind: Kind, pic: Picture, pieces: number, seed: number) {
+    closeSheet();
     playKind = kind;
     playPic = pic;
     playPieces = pieces;
     playSeed = seed;
     shareFile = null;
     mode = 'play';
+    startPending = false;
+    hintUsed = false;
+    frameStats.reset();
     $('menu').hidden = true;
     $('card').hidden = true;
     $('pool').hidden = true;
     $('hud').hidden = false;
+    applyGhost();
     applyInsets(0);
   }
 
   function startDirect(kind: Kind, pic: Picture, pieces: number, seed = rand()) {
     enterPlay(kind, pic, pieces, seed);
+    startPending = true;
     game.load(pic.bitmap, pieces, seed);
     game.burst();
     sfx.burst();
@@ -392,7 +486,7 @@ async function main() {
     if (!(run && run.image === `daily:${day}` && (await restoreRun(run, 'daily')))) {
       progress.dailyRun = null;
       const pic = await loadPicture(`daily:${day}`);
-      if (pic) startDirect(day in progress.daily ? 'replay' : 'daily', pic, dailyPieces(day), dailySeed(day));
+      if (pic) startDirect(day in progress.daily ? 'replay' : 'daily', pic, dailySize(day), dailySeed(day));
     }
     busy = false;
   }
@@ -423,6 +517,21 @@ async function main() {
     delete $('tip').dataset.t;
   }
   const touch = matchMedia('(pointer: coarse)').matches;
+  /** Once per player, in free play only: someone a while into a puzzle with little on the
+   *  board and the picture hint off hears that it exists. Never repeats, never in the daily. */
+  const query = new URLSearchParams(location.search);
+  /** Seconds on the clock first; `?debug&hintAfter=N` shortens it for tests. */
+  const HINT_AFTER = (query.has('debug') && Number(query.get('hintAfter'))) || 150;
+  function maybeSuggestHint(secs: number) {
+    if (secs < HINT_AFTER || progress.settings.hintTip || playKind !== 'free' || progress.settings.ghost) return;
+    if (sheetOpen || !$('tip').hidden || game.complete() || game.placed() > game.total() * 0.4) return;
+    progress.settings.hintTip = true;
+    persist();
+    showTip('tip.hint', 7000);
+    const b = $('pauseBtn');
+    b.classList.add('nudge');
+    setTimeout(() => b.classList.remove('nudge'), 7000);
+  }
   function tutorialStart() {
     if (progress.tutorial === 0) showTip('tip.drag');
   }
@@ -515,13 +624,16 @@ async function main() {
           break;
         case EV.COMPLETE:
           if (mode === 'menu') {
-            setTimeout(() => void startFromPreview(), 520);
+            const gen = menuGen;
+            setTimeout(() => void startFromPreview(gen), 520);
           } else {
             sfx.complete();
             haptic('complete');
             hideTip();
             const result = recordWin(a, b);
-            setTimeout(() => showCard(result), 1900);
+            const pic = playPic;
+            // Not if the player left meanwhile (Pause on a solved puzzle goes to the menu).
+            setTimeout(() => { if (mode === 'play' && playPic === pic && game.complete()) showCard(result); }, 1900);
           }
           break;
       }
@@ -530,24 +642,30 @@ async function main() {
 
   // ---- results --------------------------------------------------------
   type Result = {
-    secs: number; combo: number; n: number; best: boolean; unlockedNow: number | null;
+    secs: number; combo: number; n: number; best: boolean;
     kind: Kind; day: string; streak: number;
   };
   let last: Result | null = null;
 
   function recordWin(secs: number, combo: number): Result {
+    const kind = statKind();
+    // A daily already solved (a run restored from another device after the solve) is a replay.
+    if (kind && playPic && !(kind === 'daily' && playDay in progress.daily)) {
+      statSolve({
+        kind, pieces: playPieces, secs, combo, picture: statPicture(playPic.key),
+        ...(kind === 'daily' ? { day: playDay } : {}), hint: hintUsed,
+      });
+    }
+    statPerf();
     const n = game.total();
     const prev = progress.bests[n];
     const best = prev === undefined || secs < prev;
     if (best) progress.bests[n] = Math.max(0.1, Math.round(secs * 10) / 10);
     progress.solved++;
     keepStorage();
-    let unlockedNow: number | null = null;
+    // Nothing is locked any more; the field stays in the synced document for older builds.
     const idx = SIZES.indexOf(playPieces);
-    if (idx >= 0 && idx === progress.unlocked && idx < SIZES.length - 1) {
-      progress.unlocked = idx + 1;
-      unlockedNow = SIZES[idx + 1];
-    }
+    if (playKind === 'free' && idx >= 0 && idx === progress.unlocked && idx < SIZES.length - 1) progress.unlocked = idx + 1;
     if (playKind === 'free') progress.current = null;
     if (playKind === 'daily') {
       progress.dailyRun = null;
@@ -556,12 +674,17 @@ async function main() {
     }
     persist();
     return {
-      secs, combo, n, best: best && prev !== undefined, unlockedNow,
+      secs, combo, n, best: best && prev !== undefined,
       kind: playKind, day: playDay, streak: streak(progress.daily, playDay),
     };
   }
 
   const isDaily = (r: Result) => r.kind !== 'free';
+  /** The size after the one just played (stays at the largest). */
+  const nextSizeIdx = () => {
+    const i = SIZES.indexOf(playPieces);
+    return i < 0 ? sizeIdx() : Math.min(i + 1, SIZES.length - 1);
+  };
 
   function showCard(r: Result) {
     last = r;
@@ -577,10 +700,9 @@ async function main() {
       $('share').hidden = true;
     } else {
       $('doneSummary').textContent = t('done.summary', { n: r.n, combo: r.combo });
-      extra.hidden = !(r.best || r.unlockedNow);
-      extra.textContent = r.unlockedNow ? t('done.unlocked', { n: r.unlockedNow }) : r.best ? t('done.best') : '';
-      const nextIdx = Math.min(SIZES.indexOf(playPieces) + 1, progress.unlocked);
-      $('next').textContent = t('done.next', { n: SIZES[Math.max(0, nextIdx)] });
+      extra.hidden = !r.best;
+      extra.textContent = r.best ? t('done.best') : '';
+      $('next').textContent = t('done.next', { n: SIZES[nextSizeIdx()] });
       $('again').textContent = t('done.again');
       $('share').hidden = false;
     }
@@ -728,6 +850,8 @@ async function main() {
     canvas.setPointerCapture(e.pointerId);
     const [x, y] = pos(e);
     downAt = { x, y, t: performance.now() };
+    // On touch the held piece rides above the finger, so its shape stays visible.
+    game.set_drag_offset(e.pointerType === 'touch' ? 30 : 0);
     game.pointer_down(e.pointerId, x, y);
     drain();
     e.preventDefault();
@@ -754,68 +878,313 @@ async function main() {
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   document.addEventListener('gesturestart', (e) => e.preventDefault());
 
-  // ---- buttons --------------------------------------------------------
-  const toggle = (id: string, key: 'sound' | 'haptics', apply: (on: boolean) => void) => {
-    const b = $(id);
-    const sync = () => b.setAttribute('aria-pressed', String(progress.settings[key]));
-    apply(progress.settings[key]);
-    sync();
-    b.addEventListener('click', () => {
-      progress.settings[key] = !progress.settings[key];
-      apply(progress.settings[key]);
-      sync();
-      persist();
-      click();
-    });
+  // ---- settings: one set of toggle rows, shared by the Settings and Pause sheets ----
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const dailyKind = () => mode === 'play' && playKind !== 'free';
+  const resolveKey = (k: ToggleKey) => (k === 'ghostHere' ? (dailyKind() ? 'ghostDaily' : 'ghost') : k);
+  /** Each key's default when the saved document does not have it. */
+  function settingOn(k: ToggleKey): boolean {
+    const key = resolveKey(k);
+    const v = progress.settings[key];
+    return key === 'sound' || key === 'haptics' || key === 'bg' || key === 'stats' ? v !== false : v === true;
+  }
+  const TOGGLE_TEXT: Record<ToggleKey, [Key, Key | null]> = {
+    sound: ['set.sound', null],
+    haptics: ['set.haptics', null],
+    ghost: ['set.ghost', 'set.ghostSub'],
+    ghostHere: ['set.ghost', 'set.ghostSub'],
+    ghostDaily: ['set.ghostDaily', null],
+    bg: ['set.bg', null],
+    stats: ['set.stats', 'set.statsSub'],
   };
-  toggle('snd', 'sound', setSound);
-  toggle('hap', 'haptics', setHaptics);
+  document.querySelectorAll<HTMLElement>('[data-toggles]').forEach((box) => {
+    for (const k of box.dataset.toggles!.split(' ') as ToggleKey[]) {
+      const [label, sub] = TOGGLE_TEXT[k];
+      const b = document.createElement('button');
+      b.className = 'toggle';
+      b.setAttribute('role', 'switch');
+      b.dataset.setting = k;
+      const text = document.createElement('span');
+      text.className = 'tg-text';
+      const l = document.createElement('span');
+      l.dataset.t = label;
+      text.append(l);
+      if (sub) {
+        const s = document.createElement('small');
+        s.dataset.t = sub;
+        text.append(s);
+      }
+      const sw = document.createElement('i');
+      sw.className = 'switch';
+      sw.setAttribute('aria-hidden', 'true');
+      b.append(text, sw);
+      b.addEventListener('click', () => {
+        const key = resolveKey(k);
+        progress.settings[key] = !settingOn(k);
+        persist();
+        applySettings();
+        click();
+      });
+      box.append(b);
+    }
+  });
+  /** The picture hint for whatever is on the table (the menu preview follows free play). */
+  function applyGhost() {
+    const on = settingOn(dailyKind() ? 'ghostDaily' : 'ghost');
+    if (on && mode === 'play') hintUsed = true;
+    game.set_ghost(on ? GHOST : 0);
+  }
+  /** Pushes every setting to the engine and the toggle rows. */
+  function applySettings() {
+    configureStats({ enabled: settingOn('stats'), lang: getLang() });
+    setSound(settingOn('sound'));
+    setHaptics(settingOn('haptics'));
+    applyGhost();
+    game.set_background(settingOn('bg') && !reducedMotion.matches ? 1 : 0);
+    document.querySelectorAll<HTMLButtonElement>('[data-setting]').forEach((b) => {
+      const k = b.dataset.setting as ToggleKey;
+      const forcedOff = k === 'bg' && reducedMotion.matches;
+      b.disabled = forcedOff;
+      b.setAttribute('aria-checked', String(!forcedOff && settingOn(k)));
+    });
+    $('bgNote').hidden = !reducedMotion.matches;
+    document.querySelectorAll<HTMLElement>('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === getLang())));
+  }
+  reducedMotion.addEventListener('change', applySettings);
+  setLang(getLang()); // labels for the rows built above
+  applySettings();
 
-  const on = (id: string, fn: () => void) => $(id).addEventListener('click', () => { click(); fn(); });
-  on('lang', () => {
-    const next = getLang() === 'en' ? 'uk' : 'en';
-    progress.settings.lang = next;
-    persist();
-    setLang(next);
-    renderChips();
-    renderResume();
-    renderDaily();
+  function switchLang(l: Lang) {
+    setLang(l);
+    applySettings();
     renderSync(syncAvailable);
-    applyInsets(1);
+    if (mode === 'menu') renderMenu();
+    if (sheetOpen === 'gallery') renderGallery();
+    renderStats();
+  }
+  document.querySelectorAll<HTMLElement>('[data-lang]').forEach((b) => b.addEventListener('click', () => {
+    const l = b.dataset.lang as Lang;
+    click();
+    if (l === getLang()) return;
+    progress.settings.lang = l;
+    persist();
+    switchLang(l);
+  }));
+
+  // ---- sheets: Settings, Pause, Gallery ---------------------------------
+  // One open at a time, over a scrim that swallows taps meant for the table behind.
+  let sheetFrom: HTMLElement | null = null;
+  const focusables = (el: HTMLElement) =>
+    [...el.querySelectorAll<HTMLElement>('button:not(:disabled), input, a[href], [tabindex="0"]')].filter((e) => e.getClientRects().length > 0);
+  function openSheet(id: 'settings' | 'pause' | 'gallery' | 'stats') {
+    closeSheet(false);
+    sheetFrom = document.activeElement as HTMLElement | null;
+    sheetOpen = id;
+    $('scrim').hidden = false;
+    const el = $(id);
+    el.hidden = false;
+    focusables(el)[0]?.focus({ preventScroll: true });
+  }
+  function closeSheet(restoreFocus = true) {
+    if (!sheetOpen) return;
+    if (sheetOpen === 'pause') game.set_paused(false);
+    if (sheetOpen === 'stats') closeStats();
+    $(sheetOpen).hidden = true;
+    $('scrim').hidden = true;
+    sheetOpen = null;
+    if (restoreFocus && sheetFrom?.isConnected && sheetFrom.offsetParent !== null) sheetFrom.focus({ preventScroll: true });
+    sheetFrom = null;
+  }
+  // On click, not pointerdown: closing earlier would let the same tap land on what lies under
+  // the scrim (the pause key, the gear) and open the sheet again.
+  $('scrim').addEventListener('click', () => closeSheet());
+  document.querySelectorAll<HTMLElement>('[data-close]').forEach((b) => b.addEventListener('click', () => { click(); closeSheet(); }));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (sheetOpen) closeSheet();
+      else if (mode === 'play' && $('card').hidden && $('pool').hidden) openPause();
+      else return;
+      e.preventDefault();
+    } else if (e.key === 'Tab' && sheetOpen) {
+      // Keep keyboard focus inside the open sheet.
+      const f = focusables($(sheetOpen));
+      if (!f.length) return;
+      const i = f.indexOf(document.activeElement as HTMLElement);
+      if (e.shiftKey && i <= 0) { f[f.length - 1].focus(); e.preventDefault(); }
+      else if (!e.shiftKey && i === f.length - 1) { f[0].focus(); e.preventDefault(); }
+    }
   });
-  on('startNow', () => { game.solve_one(); drain(); });
-  on('resume', resume);
-  on('newPic', async () => {
-    menuPic = (await loadPicture(nextPictureKey())) ?? menuPic;
-    enterMenu();
+
+  // ---- start screen -----------------------------------------------------
+  const on = (id: string, fn: () => void) => $(id).addEventListener('click', () => { click(); fn(); });
+  on('settingsBtn', () => openSheet('settings'));
+  const showStats = () => {
+    openSheet('stats');
+    void openStats($('statsBody'));
+  };
+  on('statsBtn', showStats);
+  on('statsLink', showStats);
+  on('shuffle', () => void pickPicture(nextPictureKey()));
+  on('galleryBtn', () => {
+    renderGallery();
+    openSheet('gallery');
+    $('galList').querySelector<HTMLElement>('[aria-current="true"]')?.scrollIntoView({ block: 'center' });
   });
-  on('photo', () => $<HTMLInputElement>('file').click());
+  const step = (d: number) => {
+    const i = Math.max(0, Math.min(SIZES.length - 1, sizeIdx() + d));
+    if (i === sizeIdx()) return;
+    progress.size = i;
+    wantNew = true;
+    persist();
+    renderMenu();
+  };
+  on('sizeDown', () => step(-1));
+  on('sizeUp', () => step(1));
+  const menuAction = (el: HTMLElement) => {
+    if (el.dataset.action === 'resume') return void resume();
+    // Play: send the preview's last piece home; the preview completing starts the puzzle.
+    if (starting || busy) return;
+    // Already complete (its start was held back by an open sheet): start straight away.
+    if (game.complete()) return void startFromPreview(menuGen);
+    game.solve_one();
+    drain();
+  };
+  on('play', () => menuAction($('play')));
+  on('playAlt', () => menuAction($('playAlt')));
+  on('daily', () => void playDaily());
+
+  // ---- picture gallery ----------------------------------------------------
+  const STYLE_KEYS: Record<string, Key> = {
+    lofi: 'style.lofi', cozy: 'style.cozy', landscape: 'style.landscape', ukrainian: 'style.ukrainian',
+    xmas: 'style.xmas', community: 'style.community', curated: 'style.curated',
+  };
+  function tile(label: string, current: boolean, onPick: () => void, img?: string, sub?: string): HTMLButtonElement {
+    const b = document.createElement('button');
+    b.className = 'tile';
+    if (current) b.setAttribute('aria-current', 'true');
+    const frame = document.createElement('span');
+    frame.className = 'tile-img';
+    if (img) {
+      const i = document.createElement('img');
+      i.loading = 'lazy';
+      i.decoding = 'async';
+      i.width = 160;
+      i.height = 120;
+      i.alt = '';
+      i.src = img;
+      i.addEventListener('error', () => i.remove());
+      frame.append(i);
+    } else {
+      frame.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" d="M4 8.5C4 7.1 5.1 6 6.5 6h1.7l1.3-2h5l1.3 2h1.7C18.9 6 20 7.1 20 8.5v8c0 1.4-1.1 2.5-2.5 2.5h-11C5.1 19 4 17.9 4 16.5z"/><circle cx="12" cy="12.5" r="3.2" fill="none"/></svg>';
+    }
+    const name = document.createElement('span');
+    name.className = 'tile-name';
+    name.textContent = label;
+    b.append(frame, name);
+    if (sub) {
+      const s = document.createElement('small');
+      s.textContent = sub;
+      b.append(s);
+    }
+    b.addEventListener('click', () => { click(); onPick(); });
+    return b;
+  }
+  /** Every free-play picture by style (dated Christmas pictures only once their day has
+   *  come), plus the player's own photo. Built on each open: the day may have changed. */
+  function renderGallery() {
+    const list = $('galList');
+    list.replaceChildren();
+    const groups = new Map<string, PackEntry[]>();
+    for (const e of freePack()) {
+      const g = e.style && Object.prototype.hasOwnProperty.call(STYLE_KEYS, e.style) ? e.style : 'other';
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g)!.push(e);
+    }
+    const section = (heading: string | null, tiles: HTMLElement[]) => {
+      if (heading) {
+        const h = document.createElement('h3');
+        h.textContent = heading;
+        list.append(h);
+      }
+      const grid = document.createElement('div');
+      grid.className = 'tiles';
+      grid.append(...tiles);
+      list.append(grid);
+    };
+    const pick = (key: string) => { closeSheet(); void pickPicture(key); };
+    section(null, [tile(t('gallery.photo'), menuPic.key === 'photo', () => { closeSheet(); $<HTMLInputElement>('file').click(); }, undefined, t('gallery.photoHint'))]);
+    for (const [g, entries] of groups) {
+      section(t(STYLE_KEYS[g] ?? 'style.other'), entries.map((e) => {
+        const thumb = e.files.thumb ?? e.files.webp1024 ?? e.files.webp2048;
+        const key = `pack:${e.id}`;
+        return tile(e.title || t('pic.untitled'), menuPic.key === key, () => pick(key), `${e.base}${thumb}`, e.by ?? undefined);
+      }));
+    }
+  }
+
   $<HTMLInputElement>('file').addEventListener('change', async (e) => {
     const input = e.target as HTMLInputElement;
     const f = input.files?.[0];
     input.value = '';
-    if (!f) return;
+    if (!f || mode !== 'menu') return;
     try {
       const raw = await createImageBitmap(f);
       const bitmap = await fitBitmap(raw);
       raw.close();
+      // A puzzle may have started while the photo decoded.
+      if (mode !== 'menu' || starting) return;
       menuPic = { key: 'photo', bitmap };
       // Keep the downscaled picture, not a 10 MB camera original.
       void encode(bitmap, 'image/jpeg', 0.9).then(savePhoto).catch(() => {});
-      enterMenu();
+      enterMenu(true);
     } catch (err) {
+      statError('photo-decode-failed');
       banner(t('banner.photoFailed'));
       console.error(err);
     }
   });
-  on('daily', () => void playDaily());
-  on('menuBtn', () => {
+
+  // ---- pause ----------------------------------------------------------------
+  function openPause() {
+    if (mode !== 'play') return;
+    if (game.complete()) return void enterMenu(); // solved: nothing to pause
+    game.set_paused(true);
+    // Only promise a save that snapshot() will really make.
+    $('pauseSaved').hidden = !(game.started() && playKind !== 'replay');
+    applySettings(); // the hint row follows the kind of puzzle on the table
+    openSheet('pause');
+  }
+  on('pauseBtn', openPause);
+  on('recentre', () => {
+    closeSheet();
+    game.refit();
+  });
+  on('restart', () => {
+    if (!playPic) return;
+    if (game.placed() > 0 && !confirm(t('pause.confirmRestart'))) return;
+    closeSheet();
+    statAbandon();
+    // Drop the saved copy now, so leaving before the first move does not bring it back. An
+    // untouched new puzzle has no copy yet: the saved run is an older one, and it stays.
+    if (game.started()) {
+      if (playKind === 'free') progress.current = null;
+      else if (playKind === 'daily') progress.dailyRun = null;
+      persist();
+    }
+    // Free play gets a new cut; the daily keeps the cut everyone else plays.
+    startDirect(playKind, playPic, playPieces, playKind === 'free' ? rand() : playSeed);
+  });
+  on('exit', () => {
+    closeSheet();
+    statAbandon();
     snapshot();
     enterMenu();
   });
+
+  // ---- results card -----------------------------------------------------
   on('next', () => {
     if (last && isDaily(last)) return void share();
-    progress.size = Math.min(SIZES.indexOf(playPieces) + 1, progress.unlocked);
+    progress.size = nextSizeIdx();
     persist();
     enterMenu();
   });
@@ -830,7 +1199,8 @@ async function main() {
   $<HTMLInputElement>('poolConsent').addEventListener('change', (e) => {
     $<HTMLButtonElement>('poolSend').disabled = !(e.target as HTMLInputElement).checked;
   });
-  // Telegram login: offered only when the server has it configured.
+
+  // ---- Telegram login (Settings): offered only when the server has it configured.
   function renderSync(available: boolean) {
     const box = $('sync');
     box.hidden = !available && !syncUser;
@@ -860,7 +1230,7 @@ async function main() {
   });
 
   // A day can roll over while the menu sits open.
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && mode === 'menu') renderDaily(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && mode === 'menu') renderMenu(); });
 
   enterMenu();
 
@@ -892,14 +1262,29 @@ async function main() {
     }
     const t0 = performance.now();
     game.frame(dt);
+    if (loadMs === undefined) loadMs = Math.min(120_000, Math.round(performance.now()));
     if (captureFor) captureNow();
     drain();
 
     if (mode === 'play') {
+      if (startPending && game.started()) {
+        startPending = false;
+        const kind = statKind();
+        if (kind) {
+          statEvent({ type: 'start', kind, pieces: playPieces });
+          abandoned.delete(`${kind}:${playPieces}:${playSeed}`); // a new run of the same cut
+        }
+      }
+      // Frame times while actually playing (not paused, not on the results card).
+      if (!document.hidden && !sheetOpen && game.started() && !game.complete() && raw < 1000) {
+        frameStats.add(raw);
+        if (frameStats.span > 20_000) statPerf();
+      }
       const s = Math.floor(game.elapsed());
       if (s !== shownSec) {
         shownSec = s;
         $('timer').textContent = fmt(s);
+        maybeSuggestHint(s);
       }
       const meter = game.combo_meter();
       if (meter > 0) {

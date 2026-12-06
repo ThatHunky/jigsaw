@@ -25,7 +25,7 @@ pub mod ev {
 }
 /// type, a, b, c, world x, y, z
 pub const EV_FLOATS: usize = 7;
-/// Floats per piece pose: pos(3) scale, quat(4), glow lift pad pad.
+/// Floats per piece pose: pos(3) scale, quat(4), glow gloss pad pad.
 pub const POSE_FLOATS: usize = 12;
 
 pub struct Piece {
@@ -37,6 +37,9 @@ pub struct Piece {
     pub group: usize,
     pub border: bool,
     pub glow: f32,
+    /// 1 while loose (glossy), easing to 0 after it locks: placed pieces show
+    /// the picture's true colours, without the gloss popping off.
+    pub gloss: f32,
     voff: Vec3,
     vvel: Vec3,
     vtilt: Vec2,
@@ -109,6 +112,8 @@ pub struct Sim {
     pub eye: Vec3,
     /// False for the menu preview: finishing it skips confetti and the lift.
     pub celebrate: bool,
+    /// Pause sheet open: the timer and the combo window stand still.
+    pub paused: bool,
 }
 
 fn spring(x: &mut f32, v: &mut f32, target: f32, omega: f32, zeta: f32, dt: f32) {
@@ -145,6 +150,7 @@ impl Sim {
                     group: i + 1,
                     border: c == 0 || r == 0 || c == cols - 1 || r == rows - 1,
                     glow: 0.0,
+                    gloss: 1.0,
                     voff: Vec3::ZERO,
                     vvel: Vec3::ZERO,
                     vtilt: Vec2::ZERO,
@@ -184,6 +190,7 @@ impl Sim {
             confetti_done: false,
             eye: Vec3::new(w * 0.5, h * 0.5, 1.0e5),
             celebrate: true,
+            paused: false,
         };
         sim.layout(view_aspect, &mut rng);
         for g in sim.groups.iter_mut().skip(1) {
@@ -325,6 +332,18 @@ impl Sim {
         self.drag = Some(Drag { group: g, grab: hit - off, target: off, vel: Vec2::ZERO, magnet: None });
         let c = self.group_center(g);
         self.emit(ev::PICKUP, size, 0.0, 0.0, c);
+    }
+
+    /// How far (world units) the held piece reaches below the grab point:
+    /// the bottom of the grabbed member, so a lift can clear the fingertip.
+    pub fn drag_reach_below(&self) -> Option<f32> {
+        let d = self.drag.as_ref()?;
+        let m = self.groups[d.group]
+            .members
+            .iter()
+            .map(|&m| &self.pieces[m])
+            .min_by(|a, b| (a.center - d.grab).length_squared().total_cmp(&(b.center - d.grab).length_squared()))?;
+        Some((d.grab.y - (m.center.y - m.half.y)).max(0.0))
     }
 
     /// Finger ray while dragging; the piece rides on the lift plane under it.
@@ -507,6 +526,7 @@ impl Sim {
         }
         for (i, &g) in owner.iter().enumerate() {
             self.pieces[i].group = g;
+            self.pieces[i].gloss = if g == BOARD { 0.0 } else { 1.0 };
             self.groups[g].alive = true;
             self.groups[g].members.push(i);
         }
@@ -547,6 +567,7 @@ impl Sim {
             self.groups[g].alive = false;
             self.groups[g].members.clear();
             self.pieces[i].group = BOARD;
+            self.pieces[i].gloss = 0.0;
             self.groups[BOARD].members.push(i);
         }
     }
@@ -594,7 +615,9 @@ impl Sim {
 
     fn step(&mut self, dt: f32) {
         self.time += dt;
-        if self.started && !self.complete {
+        if self.paused {
+            self.last_snap += dt;
+        } else if self.started && !self.complete {
             self.elapsed += dt;
         }
         if self.complete && self.celebrate {
@@ -619,6 +642,11 @@ impl Sim {
 
         for p in self.pieces.iter_mut() {
             p.glow *= (-dt * 5.0).exp();
+            if self.groups[p.group].locked {
+                p.gloss *= (-dt * 3.0).exp();
+            } else {
+                p.gloss = 1.0;
+            }
         }
 
         // Dragged group: follow the finger, magnet toward a nearby fit, tilt into the motion.
@@ -809,8 +837,8 @@ impl Sim {
         out.clear();
         for i in 0..self.pieces.len() {
             let (pos, q) = self.piece_pose(i);
-            let lift = if self.groups[self.pieces[i].group].locked { 0.0 } else { 1.0 };
-            out.extend_from_slice(&[pos.x, pos.y, pos.z, 1.0, q.x, q.y, q.z, q.w, self.pieces[i].glow, lift, 0.0, 0.0]);
+            let p = &self.pieces[i];
+            out.extend_from_slice(&[pos.x, pos.y, pos.z, 1.0, q.x, q.y, q.z, q.w, p.glow, p.gloss, 0.0, 0.0]);
         }
     }
 
@@ -1012,6 +1040,58 @@ mod tests {
         assert_eq!(b.groups[b.pieces[1].group].offset, Vec2::new(4.0, -2.0));
         assert_eq!(b.elapsed, 42.5);
         assert!(!Sim::new(3, 3, 1.0, 21, 0.5).restore_state(&snap), "size mismatch must be rejected");
+    }
+
+    #[test]
+    fn pause_freezes_the_timer_and_combo() {
+        let mut sim = Sim::new(3, 2, 1.0, 1, 0.5);
+        for i in 0..2 {
+            let g = sim.pieces[i].group;
+            drop_at(&mut sim, g, Vec2::new(0.02, 0.0));
+        }
+        sim.update(0.5);
+        let (t, meter) = (sim.elapsed, sim.combo_meter());
+        assert!(meter > 0.0);
+        sim.paused = true;
+        for _ in 0..200 {
+            sim.update(0.05); // 10 s behind the pause sheet
+        }
+        assert_eq!(sim.elapsed, t);
+        assert!((sim.combo_meter() - meter).abs() < 1e-4);
+        sim.paused = false;
+        sim.update(0.05);
+        assert!((sim.elapsed - t - 0.05).abs() < 1e-4, "no jump on resume");
+    }
+
+    #[test]
+    fn gloss_eases_off_after_landing() {
+        let mut sim = Sim::new(3, 2, 1.0, 1, 0.5);
+        let g = sim.pieces[0].group;
+        drop_at(&mut sim, g, Vec2::new(0.02, 0.0));
+        sim.update(0.1);
+        let early = sim.pieces[0].gloss;
+        assert!(early > 0.5 && early < 1.0, "fades, does not pop: {early}");
+        for _ in 0..40 {
+            sim.update(0.05);
+        }
+        assert!(sim.pieces[0].gloss < 0.01);
+        assert_eq!(sim.pieces[1].gloss, 1.0, "loose pieces stay glossy");
+        let mut preview = Sim::new(2, 2, 1.0, 3, 0.5);
+        preview.preplace_all_but(2);
+        assert_eq!(preview.pieces[0].gloss, 0.0, "pre-placed pieces start matte");
+    }
+
+    #[test]
+    fn drag_reach_below_measures_from_the_grab_point() {
+        let mut sim = Sim::new(3, 2, 1.0, 1, 0.5);
+        let g = sim.pieces[0].group;
+        let c = sim.pieces[0].center;
+        let half = sim.pieces[0].half.y;
+        sim.begin_drag(g, c + sim.groups[g].offset);
+        let r = sim.drag_reach_below().unwrap();
+        assert!((r - half).abs() < 1e-4, "{r} vs {half}");
+        sim.end_drag();
+        assert!(sim.drag_reach_below().is_none());
     }
 
     #[test]

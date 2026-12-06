@@ -1,9 +1,10 @@
 use crate::rng::Rng;
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 
 pub const SPARK: f32 = 0.0;
 pub const DUST: f32 = 1.0;
 pub const CONFETTI: f32 = 2.0;
+pub const MOTE: f32 = 3.0;
 
 pub struct Particle {
     pub pos: Vec3,
@@ -139,4 +140,93 @@ impl Particles {
             ]);
         }
     }
+}
+
+/// Ambient dust drifting over the table, apart from the event particles:
+/// it lives as long as the game and wraps around whatever is in view.
+/// Motes are kept as fractions of the view, moved back by every pan so they
+/// stay put on the table (parallax with it) yet stay spread when the view
+/// zooms or a new puzzle of another size comes in.
+pub struct Motes {
+    list: Vec<Mote>,
+    time: f32,
+    center: Option<Vec2>,
+}
+
+struct Mote {
+    /// Position as a 0..1 fraction of the visible table rectangle.
+    at: Vec2,
+    /// Drift in view fractions per second.
+    vel: Vec2,
+    /// Height above the felt, low enough to stay under the floating pieces.
+    z: f32,
+    /// Radius as a fraction of the view's diagonal, so motes look the same
+    /// size at every puzzle size and zoom.
+    size: f32,
+    phase: f32,
+    twinkle: f32,
+}
+
+impl Motes {
+    pub fn new(n: usize) -> Self {
+        let mut rng = Rng::new(0xD057);
+        let list = (0..n)
+            .map(|_| Mote {
+                at: Vec2::new(rng.range(0.0, 1.0), rng.range(0.0, 1.0)),
+                vel: Vec2::new(rng.range(-0.012, 0.012), rng.range(0.004, 0.014)),
+                z: rng.range(0.03, 0.1),
+                size: rng.range(0.0025, 0.0055),
+                phase: rng.range(0.0, std::f32::consts::TAU),
+                twinkle: rng.range(0.4, 1.1),
+            })
+            .collect();
+        Motes { list, time: 0.0, center: None }
+    }
+
+    /// Drifts every mote within the view rectangle [lo, hi].
+    pub fn update(&mut self, dt: f32, lo: Vec2, hi: Vec2) {
+        self.time += dt;
+        let t = self.time;
+        let span = (hi - lo).max(Vec2::splat(1e-3));
+        let c = (lo + hi) * 0.5;
+        let pan = self.center.map_or(Vec2::ZERO, |p| (c - p) / span);
+        self.center = Some(c);
+        for m in self.list.iter_mut() {
+            let sway = Vec2::new((t * 0.21 + m.phase).sin(), (t * 0.17 + m.phase * 1.3).cos()) * 0.004;
+            let a = m.at - pan + (m.vel + sway) * dt;
+            m.at = a - a.floor();
+        }
+    }
+
+    /// Appends instances for the view rectangle [lo, hi], fading out over the
+    /// board [0, board] and near the wrap edges.
+    pub fn write_instances(&self, out: &mut Vec<f32>, lo: Vec2, hi: Vec2, board: Vec2) {
+        let span = (hi - lo).max(Vec2::splat(1e-3));
+        let reach = span.length();
+        let margin = reach * 0.04;
+        for m in &self.list {
+            let (p, at) = (lo + span * m.at, m.at);
+            let outside = (-p).max(p - board).max_element();
+            let edge = at.min(Vec2::ONE - at).min_element() * 12.0;
+            let fade = smooth(outside / margin) * smooth(edge);
+            let tw = 0.55 + 0.45 * (self.time * m.twinkle + m.phase).sin();
+            let alpha = 0.16 * tw * fade;
+            if alpha <= 0.002 {
+                continue;
+            }
+            // The disc faces the camera, so it leans back with the camera's
+            // pitch (~0.3): lift it that much of its radius to clear the felt.
+            let r = m.size * reach;
+            out.extend_from_slice(&[
+                p.x, p.y, m.z + 0.35 * r, r,
+                1.0, 0.9, 0.76, alpha,
+                0.0, 0.0, MOTE, 0.0,
+            ]);
+        }
+    }
+}
+
+fn smooth(x: f32) -> f32 {
+    let t = x.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
 }

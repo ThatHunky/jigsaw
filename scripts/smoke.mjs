@@ -20,8 +20,8 @@ await page.goto(url);
 await page.waitForFunction(() => window.__game && window.__game.total() > 0, null, { timeout: 15000 });
 await page.waitForTimeout(1200);
 await page.screenshot({ path: `${out}/00-menu.png` });
-// Start from the menu: send the preview's last piece home.
-await page.click('#startNow');
+// Start from the menu: Play sends the preview's last piece home.
+await page.click('#play');
 await page.waitForFunction(() => window.__game.total() > 4, null, { timeout: 15000 });
 await page.waitForTimeout(700);
 await page.screenshot({ path: `${out}/01-burst.png` });

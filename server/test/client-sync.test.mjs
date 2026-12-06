@@ -144,6 +144,33 @@ test('first login uploads a local copy with broken values instead of failing', a
   assert.deepEqual(again.current, local.current, 'the local puzzle stays on the device');
 });
 
+test('picture hint, background and stats settings round-trip through sendable() and push', async () => {
+  const initData = signInitData({ user: JSON.stringify({ id: 91, first_name: 'S' }), auth_date: String(Math.floor(Date.now() / 1000)) }, TOKEN);
+  const D = device('D', `#tgWebAppData=${encodeURIComponent(initData)}`);
+  const E = device('E', `#tgWebAppData=${encodeURIComponent(initData)}`);
+  dev = D;
+  const mD = await import(`${ROOT}/web/src/sync.ts?D`);
+  const mE = await import(`${ROOT}/web/src/sync.ts?E`);
+  assert.equal((await mD.initSync()).user.id, 91);
+  const settings = { sound: true, haptics: false, lang: 'en', ghost: true, ghostDaily: false, bg: false, hintTip: true, stats: false };
+  const local = { v: 1, updatedAt: Date.now(), unlocked: 0, size: 6, solved: 0, bests: {}, settings, tutorial: 4, current: null, daily: {}, dailyRun: null };
+  assert.deepEqual(mD.sendable(local).settings, settings, 'sendable keeps every boolean setting');
+  const merged = await mD.push(local);
+  assert.deepEqual(merged.settings, settings);
+  // Another device logs in to the same account and picks them up.
+  dev = E;
+  assert.equal((await mE.initSync()).user.id, 91);
+  assert.deepEqual((await mE.pull()).settings, settings);
+  const fresh = { ...local, updatedAt: Date.now() + 1, settings: { sound: true, haptics: true } };
+  const onE = await mE.push(fresh);
+  assert.deepEqual(onE.settings, settings, 'a fresh device does not reset them');
+  // Turning the daily hint on later on E reaches D.
+  await new Promise((r) => setTimeout(r, 5));
+  await mE.push({ ...onE, settings: { ...onE.settings, ghostDaily: true }, updatedAt: Date.now() });
+  dev = D;
+  assert.equal((await mD.pull()).settings.ghostDaily, true);
+});
+
 test.after(async () => {
   await app.stop();
   sync.close();

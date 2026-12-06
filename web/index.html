@@ -15,17 +15,41 @@
     <header class="menu-top">
       <h1 id="wordmark" data-t="title">Jigsaw</h1>
       <div class="keys">
-        <button class="key round" id="snd" data-t-label="menu.sound" aria-pressed="true">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none"/></svg>
+        <button class="key round" id="statsBtn" data-t-label="stats.title" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" d="M5 19.5V13M10 19.5V5.5M15 19.5v-9M20 19.5v-4.5"/></svg>
         </button>
-        <button class="key round" id="hap" data-t-label="menu.haptics" aria-pressed="true">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="8" height="18" rx="2"/><path class="on" d="M4 8v8M20 8v8" fill="none"/></svg>
+        <button class="key round" id="settingsBtn" data-t-label="set.title" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" d="M10.3 3h3.4l.5 2.4 1.6.9 2.3-.8 1.7 2.9-1.8 1.6v1.9l1.8 1.6-1.7 2.9-2.3-.8-1.6.9-.5 2.4h-3.4l-.5-2.4-1.6-.9-2.3.8-1.7-2.9 1.8-1.6v-1.9L4.2 8.4l1.7-2.9 2.3.8 1.6-.9z"/><circle cx="12" cy="12" r="2.6" fill="none"/></svg>
         </button>
-        <button class="key round lang" id="lang" data-t="menu.languageShort" data-t-label="menu.language">Укр</button>
       </div>
     </header>
 
     <div class="menu-bottom">
+      <div class="mine">
+        <div class="pic">
+          <span class="pic-title" id="picTitle"></span>
+          <button class="key round" id="shuffle" data-t-label="menu.shuffle">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" d="M4 7h3.5c4.5 0 4.5 10 9 10H20M4 17h3.5c1.6 0 2.6-1.3 3.4-3M13.1 10c.8-1.7 1.8-3 3.4-3H20M17.5 4.5 20 7l-2.5 2.5M17.5 14.5 20 17l-2.5 2.5"/></svg>
+          </button>
+          <button class="key round" id="galleryBtn" data-t-label="gallery.title" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg>
+          </button>
+        </div>
+        <div class="stepper" role="group" aria-labelledby="sizesLabel">
+          <span class="label" id="sizesLabel" data-t="menu.pieces"></span>
+          <button class="key round" id="sizeDown" data-t-label="menu.fewer">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" d="M14.5 6 8.5 12l6 6"/></svg>
+          </button>
+          <output id="sizeN" aria-live="polite"></output>
+          <button class="key round" id="sizeUp" data-t-label="menu.more">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" d="m9.5 6 6 6-6 6"/></svg>
+          </button>
+        </div>
+        <div class="go">
+          <button class="key primary wide" id="play"></button>
+          <button class="textbtn" id="playAlt" hidden></button>
+        </div>
+      </div>
       <button class="key wide daily" id="daily">
         <span class="d-text"><b id="dailyTitle"></b><span id="dailySub"></span></span>
         <span class="streak" id="dailyStreak" hidden>
@@ -33,29 +57,12 @@
           <b id="streakN">0</b>
         </span>
       </button>
-      <p class="prompt">
-        <span data-t="menu.start"></span>
-        <button class="textbtn" id="startNow" data-t="menu.startNow"></button>
-      </p>
-      <button class="key wide" id="resume" hidden></button>
-      <div class="sizes">
-        <span class="label" id="sizesLabel" data-t="menu.pieces"></span>
-        <div class="chips" id="chips" role="radiogroup" aria-labelledby="sizesLabel"></div>
-      </div>
-      <div class="row">
-        <button class="key" id="newPic" data-t="menu.newPicture"></button>
-        <button class="key" id="photo" data-t="menu.myPhoto"></button>
-      </div>
-      <p class="sync" id="sync" hidden>
-        <span id="syncText"></span>
-        <button class="textbtn" id="syncBtn"></button>
-      </p>
     </div>
   </section>
 
   <div id="hud" hidden>
-    <button class="key round" id="menuBtn" data-t-label="hud.menu">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14" fill="none"/></svg>
+    <button class="key round" id="pauseBtn" data-t-label="hud.pause" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="3.6" height="14" rx="1.2" stroke="none"/><rect x="13.9" y="5" width="3.6" height="14" rx="1.2" stroke="none"/></svg>
     </button>
     <div class="count" aria-live="polite">
       <span><b id="placed">0</b><span class="of">/</span><span id="total">0</span></span>
@@ -82,6 +89,7 @@
       <button class="key" id="share" data-t="done.share"></button>
     </div>
     <button class="textbtn pool-offer" id="poolOffer" data-t="pool.offer" hidden></button>
+    <button class="textbtn pool-offer" id="statsLink" data-t="done.stats" aria-haspopup="dialog"></button>
   </section>
 
   <section id="pool" class="sheet" hidden aria-labelledby="poolTitle">
@@ -99,6 +107,62 @@
     <div class="row">
       <button class="key" id="poolCancel" data-t="pool.cancel"></button>
     </div>
+  </section>
+
+  <div id="scrim" hidden></div>
+
+  <section id="settings" class="sheet" role="dialog" aria-modal="true" aria-labelledby="setTitle" hidden>
+    <h2 id="setTitle" data-t="set.title"></h2>
+    <div class="toggles" data-toggles="sound haptics ghost ghostDaily bg stats"></div>
+    <p class="note" id="bgNote" data-t="set.bgReduced" hidden></p>
+    <div class="lang-row">
+      <span id="langLabel" data-t="set.language"></span>
+      <div class="seg" role="group" aria-labelledby="langLabel">
+        <button data-lang="en" lang="en">English</button>
+        <button data-lang="uk" lang="uk">Українська</button>
+      </div>
+    </div>
+    <p class="sync" id="sync" hidden>
+      <span id="syncText"></span>
+      <button class="textbtn" id="syncBtn"></button>
+    </p>
+    <button class="key primary wide" data-close data-t="set.done"></button>
+  </section>
+
+  <section id="pause" class="sheet" role="dialog" aria-modal="true" aria-labelledby="pauseTitle" hidden>
+    <h2 id="pauseTitle" data-t="pause.title"></h2>
+    <p id="pauseSaved" data-t="pause.saved"></p>
+    <button class="key primary wide" data-close data-t="pause.continue"></button>
+    <div class="toggles" data-toggles="ghostHere sound haptics">
+      <button class="toggle" id="recentre">
+        <span data-t="pause.recentre"></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" d="M4 9V5.5C4 4.7 4.7 4 5.5 4H9M15 4h3.5c.8 0 1.5.7 1.5 1.5V9M20 15v3.5c0 .8-.7 1.5-1.5 1.5H15M9 20H5.5C4.7 20 4 19.3 4 18.5V15"/><circle cx="12" cy="12" r="2.2" stroke="none"/></svg>
+      </button>
+    </div>
+    <div class="row">
+      <button class="key" id="restart" data-t="pause.restart"></button>
+      <button class="key" id="exit" data-t="pause.exit"></button>
+    </div>
+  </section>
+
+  <section id="gallery" class="sheet tall" role="dialog" aria-modal="true" aria-labelledby="galTitle" hidden>
+    <header class="sheet-head">
+      <h2 id="galTitle" data-t="gallery.title"></h2>
+      <button class="key round" data-close data-t-label="gallery.close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></svg>
+      </button>
+    </header>
+    <div class="gal" id="galList"></div>
+  </section>
+
+  <section id="stats" class="sheet tall" role="dialog" aria-modal="true" aria-labelledby="statsTitle" hidden>
+    <header class="sheet-head">
+      <h2 id="statsTitle" data-t="stats.title"></h2>
+      <button class="key round" data-close data-t-label="gallery.close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></svg>
+      </button>
+    </header>
+    <div class="gal st-body" id="statsBody"></div>
   </section>
 
   <input type="file" id="file" accept="image/*" hidden>
