@@ -114,6 +114,10 @@ pub struct Sim {
     pub celebrate: bool,
     /// Pause sheet open: the timer and the combo window stand still.
     pub paused: bool,
+    /// Picture hint on (easy mode): a piece locks on its own spot even on an
+    /// empty stretch of board. Off, it needs a placed neighbour, or to be a
+    /// corner, so sweeping a piece over the board cannot find its spot by feel.
+    pub free_snap: bool,
 }
 
 fn spring(x: &mut f32, v: &mut f32, target: f32, omega: f32, zeta: f32, dt: f32) {
@@ -191,6 +195,7 @@ impl Sim {
             eye: Vec3::new(w * 0.5, h * 0.5, 1.0e5),
             celebrate: true,
             paused: false,
+            free_snap: false,
         };
         sim.layout(view_aspect, &mut rng);
         for g in sim.groups.iter_mut().skip(1) {
@@ -363,6 +368,7 @@ impl Sim {
         let g = d.group;
         if let Some((target, into, _)) = self.find_snap(g, SNAP_TOL) {
             self.snap(g, target, into);
+            self.settle();
         } else {
             let v = d.vel.clamp_length_max(7.0);
             self.groups[g].vel = v * 0.6;
@@ -403,12 +409,24 @@ impl Sim {
         (self.eye + d * ((z - self.eye.z) / d.z)).truncate() - gr.anchor
     }
 
+    /// A corner piece: the frame fixes its place, so it may start an empty board.
+    fn has_corner(&self, g: usize) -> bool {
+        let (cols, rows) = (self.cuts.cols, self.cuts.rows);
+        self.groups[g].members.iter().any(|&m| {
+            let p = &self.pieces[m];
+            (p.col == 0 || p.col + 1 == cols) && (p.row == 0 || p.row + 1 == rows)
+        })
+    }
+
     /// Closest snap for group `g`: (target offset, group to join, distance).
+    /// Only fitting neighbours attract: a placed neighbour stands for the board
+    /// (the loop below finds it), so the bare "near its own spot" case is kept
+    /// for corners and for the picture-hint mode.
     fn find_snap(&self, g: usize, tol: f32) -> Option<(Vec2, usize, f32)> {
         let og = self.table_offset(g);
         let mut best: Option<(Vec2, usize, f32)> = None;
         let d0 = og.length();
-        if d0 < tol {
+        if d0 < tol && (self.free_snap || self.has_corner(g)) {
             best = Some((Vec2::ZERO, BOARD, d0));
         }
         let (cols, rows) = (self.cuts.cols as i32, self.cuts.rows as i32);
@@ -432,7 +450,60 @@ impl Sim {
         best
     }
 
+    /// After a lock: loose groups left resting on their own spot click in once
+    /// they have a placed neighbour, instead of needing a second pick-up.
+    fn settle(&mut self) {
+        let held = self.drag.as_ref().map(|d| d.group);
+        while !self.complete {
+            let next = (1..self.groups.len()).find(|&g| {
+                let gr = &self.groups[g];
+                gr.alive
+                    && !gr.locked
+                    && gr.fly_to.is_none()
+                    && held != Some(g)
+                    && self.find_snap(g, MAGNET).is_some_and(|(_, into, _)| into == BOARD)
+            });
+            let Some(g) = next else { break };
+            self.snap(g, Vec2::ZERO, BOARD);
+        }
+    }
+
+    /// The pieces along the join between group `g` and group `into`: members of
+    /// either that touch the other across a cut. Highlights go here only, so a
+    /// big group lights up its seam instead of washing every face.
+    fn seam(&self, g: usize, into: usize) -> Vec<usize> {
+        let (cols, rows) = (self.cuts.cols as i32, self.cuts.rows as i32);
+        let mut out = Vec::new();
+        for &m in &self.groups[g].members {
+            let (c, r) = (self.pieces[m].col as i32, self.pieces[m].row as i32);
+            let mut touches = false;
+            for (dc, dr) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let (nc, nr) = (c + dc, r + dr);
+                if nc < 0 || nr < 0 || nc >= cols || nr >= rows {
+                    continue;
+                }
+                let n = (nr * cols + nc) as usize;
+                if self.pieces[n].group == into {
+                    touches = true;
+                    out.push(n);
+                }
+            }
+            if touches {
+                out.push(m);
+            }
+        }
+        // Nothing to touch (a corner onto an empty board, or the hint mode): a
+        // small group glows whole; a big one stays calm.
+        if out.is_empty() && self.groups[g].members.len() <= 6 {
+            out.extend_from_slice(&self.groups[g].members);
+        }
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
     fn snap(&mut self, g: usize, target: Vec2, into: usize) {
+        let seam = self.seam(g, into);
         let members = std::mem::take(&mut self.groups[g].members);
         let before: Vec<(Vec3, Quat)> = members.iter().map(|&m| self.piece_pose(m)).collect();
         self.groups[g].alive = false;
@@ -456,7 +527,9 @@ impl Sim {
             p.voff = before[k].0 - after;
             p.vtilt = Vec2::new(residual.x, residual.y);
             p.landing = batch;
-            p.glow = 1.0;
+        }
+        for &m in &seam {
+            self.pieces[m].glow = 1.0;
         }
         self.landings.push(Landing { batch, emitted: false, age: 0.0, size: members.len() });
 
@@ -600,6 +673,7 @@ impl Sim {
         }
         self.started = true;
         self.snap(g, Vec2::ZERO, BOARD);
+        self.settle();
         true
     }
 
@@ -653,7 +727,12 @@ impl Sim {
         let mut drag_tilt = Vec2::ZERO;
         let dragged = self.drag.as_ref().map(|d| d.group);
         if let Some(g) = dragged {
-            let snap = self.find_snap(g, MAGNET);
+            // A little hysteresis: once the magnet holds, it lets go a bit further
+            // out than where it caught, so it does not flicker at the edge.
+            let held = self.drag.as_ref().and_then(|d| d.magnet);
+            let snap = self
+                .find_snap(g, MAGNET * 1.3)
+                .filter(|&(_, into, dist)| dist < MAGNET || held == Some(into));
             let pull_to = snap.map(|(_, into, dist)| {
                 let eff = if into == BOARD { Vec2::ZERO } else { self.table_offset(into) };
                 (self.lifted_offset(g, eff), into, dist)
@@ -662,7 +741,7 @@ impl Sim {
             let mut target = d.target;
             let mut magnet_now = None;
             if let Some((t, into, dist)) = pull_to {
-                let pull = 1.0 - dist / MAGNET;
+                let pull = (1.0 - dist / MAGNET).max(0.0);
                 target += (t - target) * 0.5 * pull;
                 magnet_now = Some(into);
             }
@@ -676,14 +755,8 @@ impl Sim {
             drag_tilt = Vec2::new(-d.vel.y, d.vel.x) * 0.055;
             drag_tilt = drag_tilt.clamp_length_max(0.5);
             if let Some(into) = magnet_now {
-                let glow_groups = [g, into];
-                for &gg in glow_groups.iter() {
-                    if gg == BOARD {
-                        continue;
-                    }
-                    for &m in &self.groups[gg].members {
-                        self.pieces[m].glow = self.pieces[m].glow.max(0.6);
-                    }
+                for m in self.seam(g, into) {
+                    self.pieces[m].glow = self.pieces[m].glow.max(0.6);
                 }
             }
             if entered {
@@ -717,6 +790,28 @@ impl Sim {
             };
             spring(&mut g.z, &mut g.zv, z_t, zo, zz, dt);
             spring2(&mut g.tilt, &mut g.tilt_v, tilt_t, 15.0, 0.28, dt);
+            if !g.locked {
+                // A loose group tilts around its pivot, so its far edge drops by
+                // reach * sin(tilt). A big group would cut through the board and the
+                // placed pieces: cap the tilt so every edge stays above the table.
+                let reach = g
+                    .members
+                    .iter()
+                    .map(|&m| {
+                        let p = &self.pieces[m];
+                        (p.center - g.anchor).length() + p.half.length()
+                    })
+                    .fold(0.0_f32, f32::max);
+                if reach > 1e-3 {
+                    let room = (g.z + g.zbias - 0.03).max(0.0);
+                    let max_tilt = (room / reach).min(1.0).asin();
+                    let t = g.tilt.length();
+                    if t > max_tilt {
+                        g.tilt *= max_tilt / t;
+                        g.tilt_v *= 0.5;
+                    }
+                }
+            }
             if let Some(to) = g.fly_to {
                 if g.fly_delay > 0.0 {
                     g.fly_delay -= dt;
@@ -888,6 +983,215 @@ mod tests {
         assert_eq!(sim.pieces[0].group, BOARD);
         assert_eq!(sim.placed(), 1);
         assert!(sim.events.chunks(EV_FLOATS).any(|e| e[0] == ev::SNAP));
+    }
+
+    /// Piece index at (col, row).
+    fn at(sim: &Sim, col: usize, row: usize) -> usize {
+        sim.pieces.iter().position(|p| p.col == col && p.row == row).unwrap()
+    }
+
+    fn hover_events(sim: &mut Sim, g: usize, offset: Vec2) -> Vec<f32> {
+        sim.begin_drag(g, sim.groups[g].offset);
+        sim.events.clear();
+        for _ in 0..30 {
+            sim.place_group(g, offset);
+            if let Some(d) = &mut sim.drag {
+                d.target = offset;
+            }
+            sim.update(1.0 / 60.0);
+        }
+        let kinds = sim.events.chunks(EV_FLOATS).map(|e| e[0]).collect();
+        sim.end_drag();
+        kinds
+    }
+
+    #[test]
+    fn lone_piece_gets_no_pull_and_no_lock_on_an_empty_board() {
+        let mut sim = Sim::new(4, 3, 1.0, 1, 0.5);
+        let i = at(&sim, 1, 1);
+        let g = sim.pieces[i].group;
+        let kinds = hover_events(&mut sim, g, Vec2::new(0.05, 0.02));
+        assert!(!kinds.contains(&ev::MAGNET), "no buzz over an empty spot");
+        assert_ne!(sim.pieces[i].group, BOARD, "no lock without a fitting neighbour");
+        assert_eq!(sim.placed(), 0);
+    }
+
+    #[test]
+    fn piece_locks_next_to_a_placed_neighbour() {
+        let mut sim = Sim::new(4, 3, 1.0, 1, 0.5);
+        let (corner, edge) = (at(&sim, 0, 0), at(&sim, 1, 0));
+        let g = sim.pieces[corner].group;
+        drop_at(&mut sim, g, Vec2::new(0.05, 0.0));
+        assert_eq!(sim.pieces[corner].group, BOARD, "a corner starts the board");
+        let g = sim.pieces[edge].group;
+        let kinds = hover_events(&mut sim, g, Vec2::new(0.1, -0.05));
+        assert!(kinds.contains(&ev::MAGNET), "a fitting neighbour pulls");
+        assert_eq!(sim.pieces[edge].group, BOARD);
+    }
+
+    #[test]
+    fn edge_piece_alone_does_not_lock() {
+        let mut sim = Sim::new(4, 3, 1.0, 1, 0.5);
+        let i = at(&sim, 2, 0);
+        let g = sim.pieces[i].group;
+        drop_at(&mut sim, g, Vec2::new(0.05, 0.0));
+        assert_ne!(sim.pieces[i].group, BOARD);
+    }
+
+    #[test]
+    fn picture_hint_mode_locks_anywhere() {
+        let mut sim = Sim::new(4, 3, 1.0, 1, 0.5);
+        sim.free_snap = true;
+        let i = at(&sim, 1, 1);
+        let g = sim.pieces[i].group;
+        drop_at(&mut sim, g, Vec2::new(0.05, 0.02));
+        assert_eq!(sim.pieces[i].group, BOARD);
+    }
+
+    #[test]
+    fn piece_left_on_its_spot_clicks_in_when_a_neighbour_arrives() {
+        let mut sim = Sim::new(3, 1, 1.0, 1, 0.5);
+        let (a, b, c) = (at(&sim, 0, 0), at(&sim, 1, 0), at(&sim, 2, 0));
+        // The middle piece rests on its spot, loose: nothing next to it yet.
+        let g = sim.pieces[b].group;
+        drop_at(&mut sim, g, Vec2::new(0.04, 0.03));
+        assert_ne!(sim.pieces[b].group, BOARD);
+        // A corner lands beside it: both lock, and the combo counts both.
+        let g = sim.pieces[a].group;
+        drop_at(&mut sim, g, Vec2::new(0.02, 0.0));
+        assert_eq!(sim.pieces[a].group, BOARD);
+        assert_eq!(sim.pieces[b].group, BOARD);
+        assert_eq!(sim.combo, 2);
+        assert!(!sim.complete);
+        let g = sim.pieces[c].group;
+        drop_at(&mut sim, g, Vec2::new(0.02, 0.0));
+        assert!(sim.complete);
+        let completes = sim.events.chunks(EV_FLOATS).filter(|e| e[0] == ev::COMPLETE).count();
+        assert_eq!(completes, 1);
+    }
+
+    #[test]
+    fn chain_lock_that_finishes_the_puzzle_completes_once() {
+        let mut strip = Sim::new(3, 1, 1.0, 4, 0.5);
+        let (a, b, c) = (at(&strip, 0, 0), at(&strip, 1, 0), at(&strip, 2, 0));
+        let g = strip.pieces[b].group;
+        drop_at(&mut strip, g, Vec2::new(0.03, 0.0));
+        let g = strip.pieces[c].group;
+        drop_at(&mut strip, g, Vec2::new(0.0, 0.02));
+        // c is a corner and b sat beside it: both are in. The last piece ends it.
+        assert_eq!(strip.placed(), 2);
+        let g = strip.pieces[a].group;
+        drop_at(&mut strip, g, Vec2::new(0.0, 0.0));
+        assert!(strip.complete);
+        assert_eq!(strip.events.chunks(EV_FLOATS).filter(|e| e[0] == ev::COMPLETE).count(), 1);
+        // And every piece of a 2x2 is a corner, so it still solves in any order.
+        let mut sim = Sim::new(2, 2, 1.0, 9, 0.5);
+        for i in [3, 1, 2, 0] {
+            let g = sim.pieces[i].group;
+            drop_at(&mut sim, g, Vec2::new(0.05, 0.05));
+        }
+        assert!(sim.complete);
+    }
+
+    #[test]
+    fn big_group_glows_only_along_its_seam() {
+        let mut sim = Sim::new(6, 6, 1.0, 2, 0.5);
+        sim.free_snap = true;
+        // Left column on the board, the other 30 pieces merged into one group.
+        for r in 0..6 {
+            let i = at(&sim, 0, r);
+            let g = sim.pieces[i].group;
+            drop_at(&mut sim, g, Vec2::ZERO);
+        }
+        let big = sim.pieces[at(&sim, 1, 0)].group;
+        for c in 1..6 {
+            for r in 0..6 {
+                let i = at(&sim, c, r);
+                let g = sim.pieces[i].group;
+                if g == big {
+                    continue;
+                }
+                let members = std::mem::take(&mut sim.groups[g].members);
+                sim.groups[g].alive = false;
+                for &m in &members {
+                    sim.pieces[m].group = big;
+                }
+                sim.groups[big].members.extend(members);
+            }
+        }
+        for p in sim.pieces.iter_mut() {
+            p.glow = 0.0;
+        }
+        drop_at(&mut sim, big, Vec2::new(0.05, 0.0));
+        assert_eq!(sim.placed(), 36);
+        let lit: Vec<(usize, usize)> = sim.pieces.iter().filter(|p| p.glow > 0.5).map(|p| (p.col, p.row)).collect();
+        assert!(!lit.is_empty());
+        assert!(lit.iter().all(|&(c, _)| c <= 1), "only the seam columns light up: {lit:?}");
+    }
+
+    #[test]
+    fn big_dragged_group_never_dips_below_the_table() {
+        let mut sim = Sim::new(12, 9, 1.0, 3, 0.5);
+        // Merge everything but the first column into one loose group.
+        let big = sim.pieces[at(&sim, 1, 0)].group;
+        for c in 1..12 {
+            for r in 0..9 {
+                let g = sim.pieces[at(&sim, c, r)].group;
+                if g == big {
+                    continue;
+                }
+                let members = std::mem::take(&mut sim.groups[g].members);
+                sim.groups[g].alive = false;
+                for &m in &members {
+                    sim.pieces[m].group = big;
+                }
+                sim.groups[big].members.extend(members);
+            }
+        }
+        sim.begin_drag(big, sim.groups[big].offset);
+        let mut lowest = f32::MAX;
+        for k in 0..240 {
+            // Fast zig-zag drags: the most tilt the finger can ask for.
+            let x = if (k / 10) % 2 == 0 { 6.0 } else { -6.0 };
+            if let Some(d) = &mut sim.drag {
+                d.target = Vec2::new(x, (k as f32 * 0.37).sin() * 4.0);
+            }
+            sim.update(1.0 / 60.0);
+            for &m in &sim.groups[big].members {
+                lowest = lowest.min(sim.piece_pose(m).0.z);
+            }
+        }
+        assert!(lowest > 0.0, "a dragged piece went below the table: z = {lowest}");
+        // Loose and resting, it stays above the table too.
+        sim.end_drag();
+        for _ in 0..240 {
+            sim.update(1.0 / 60.0);
+            for &m in &sim.groups[big].members {
+                lowest = lowest.min(sim.piece_pose(m).0.z);
+            }
+        }
+        assert!(lowest > -0.01, "a loose piece went below the table: z = {lowest}");
+    }
+
+    #[test]
+    fn magnet_does_not_flicker_at_the_edge() {
+        let mut sim = Sim::new(4, 3, 1.0, 1, 0.5);
+        sim.free_snap = true;
+        let i = at(&sim, 1, 1);
+        let g = sim.pieces[i].group;
+        sim.begin_drag(g, sim.groups[g].offset);
+        let mut entered = 0;
+        for k in 0..120 {
+            // Wobble the finger back and forth across the catch radius.
+            let r = MAGNET * if k % 2 == 0 { 0.97 } else { 1.05 };
+            if let Some(d) = &mut sim.drag {
+                d.target = Vec2::new(r, 0.0);
+            }
+            sim.events.clear();
+            sim.update(1.0 / 60.0);
+            entered += sim.events.chunks(EV_FLOATS).filter(|e| e[0] == ev::MAGNET).count();
+        }
+        assert!(entered <= 1, "magnet re-entered {entered} times");
     }
 
     #[test]

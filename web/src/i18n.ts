@@ -1,305 +1,47 @@
-// UI strings in English and Ukrainian. Keys are what the text is for.
+// UI strings. English is built in; every other language is its own chunk
+// (src/lang/<code>.json), fetched once before it is shown. A key missing from a
+// language falls back to English (scripts/check-i18n.mjs keeps the files complete).
 
-export type Lang = 'en' | 'uk';
+import en from './lang/en.json';
+import { langInfo, type Lang } from './langs';
 
-const en = {
-  title: 'Jigsaw',
-  'menu.pieces': 'Pieces',
-  'menu.fewer': 'Fewer pieces',
-  'menu.more': 'More pieces',
-  'menu.play': 'Play',
-  'menu.continue': 'Continue · {placed} of {total}',
-  'menu.newPuzzle': 'New puzzle',
-  'menu.shuffle': 'Another picture',
-  'pic.scene': 'Painted scene',
-  'pic.photo': 'My photo',
-  'pic.untitled': 'Untitled',
-  'gallery.title': 'Choose a picture',
-  'gallery.close': 'Close',
-  'gallery.photo': 'My photo',
-  'gallery.photoHint': 'From your device',
-  'style.lofi': 'Lo-fi streets',
-  'style.cozy': 'Cozy corners',
-  'style.landscape': 'Landscapes',
-  'style.ukrainian': 'Ukraine',
-  'style.xmas': 'Christmas',
-  'style.community': 'From players',
-  'style.curated': 'Fresh picks',
-  'style.other': 'More pictures',
-  'set.title': 'Settings',
-  'set.sound': 'Sound',
-  'set.haptics': 'Vibration',
-  'set.ghost': 'Picture hint',
-  'set.ghostSub': 'Shows a faint picture on the board. Easier.',
-  'set.ghostDaily': 'Picture hint in the daily puzzle',
-  'tip.hint': 'Stuck? Turn on the picture hint in the pause menu.',
-  'set.bg': 'Background motion',
-  'set.stats': 'Share anonymous stats',
-  'set.statsSub': 'Solve times and your approximate region. Never your name or IP address.',
-  'done.stats': 'See how others are doing',
-  'stats.title': 'Stats',
-  'stats.loading': 'Loading…',
-  'stats.unavailable': 'Stats are not available right now.',
-  'stats.retry': 'Try again',
-  'stats.empty': 'No solves recorded yet. Finish a puzzle to put your region on the map.',
-  'stats.totals': 'Solved: {all} in all · {today} today',
-  'stats.metric': 'The map shows',
-  'stats.solves': 'Solves',
-  'stats.speed': 'Speed',
-  'stats.solvesExplain': 'Finished puzzles in each region.',
-  'stats.speedExplain': 'Times compared with the usual time for the same size: 0.9× is about 10% faster.',
-  'stats.mapLabel': 'Map of Ukraine by region',
-  'stats.fewer': 'Fewer',
-  'stats.more': 'More',
-  'stats.slower': 'Slower',
-  'stats.faster': 'Faster',
-  'stats.noData': 'No data',
-  'stats.fewTimes': 'Too few to time',
-  'stats.tapRegion': 'Tap a region for details.',
-  'stats.regionLabel': '{name}: solved {n}',
-  'stats.regionNone': '{name}: no data',
-  'stats.regionEmpty': 'No solves from here yet.',
-  'stats.solvedN': 'Solved: {n}',
-  'stats.paceFaster': '{p}% faster than usual',
-  'stats.paceSlower': '{p}% slower than usual',
-  'stats.paceSame': 'about usual',
-  'stats.paceNull': 'Too few solves here to compare times.',
-  'stats.cities': 'Cities',
-  'stats.elsewhere': 'Outside Ukraine: {out} · Place unknown: {unk}',
-  'stats.approx': 'Places are approximate: they come from the network, not GPS.',
-  'stats.daily': 'Today’s daily puzzle #{num} · {np}',
-  'stats.dailyNone': 'Nobody has solved today’s daily yet.',
-  'stats.dailyLine': 'Solved: {n} · median {median} · best {best}',
-  'stats.dailyFastest': 'Fastest regions',
-  'stats.bySize': 'By size',
-  'stats.colPieces': 'Pieces',
-  'stats.colSolved': 'Solved',
-  'stats.colMedian': 'Median',
-  'stats.colBest': 'Best',
-  'set.bgReduced': 'Background motion is off because your device asks for reduced motion.',
-  'set.language': 'Language',
-  'set.done': 'Done',
-  'hud.pause': 'Pause',
-  'pause.title': 'Paused',
-  'pause.saved': 'Your puzzle is saved. You can come back to it from the menu.',
-  'pause.continue': 'Continue',
-  'pause.recentre': 'Recentre view',
-  'pause.restart': 'Restart',
-  'pause.confirmRestart': 'Start this puzzle over? The pieces you placed will be scattered again.',
-  'pause.exit': 'Exit to menu',
-  'tip.drag': 'Drag pieces onto the board. They click in when they get close.',
-  'tip.combo': 'Place the next piece within 3 seconds to start a combo.',
-  'tip.comboGot': 'Combo! Keep going before the ring runs out.',
-  'tip.zoomTouch': 'Pinch to zoom. Drag the table to look around, even while holding a piece.',
-  'tip.zoomMouse': 'Scroll to zoom. Drag the table to look around.',
-  'tip.edges': 'Tip: pieces with a flat side belong on the border.',
-  'banner.border': 'Border done',
-  'banner.photoFailed': 'That image could not be opened. Try a JPEG or PNG.',
-  'banner.copied': 'Copied',
-  'done.title': 'Solved in {time}',
-  'done.summary': '{np}. Best combo ×{combo}.',
-  'done.best': 'New personal best.',
-  'done.next': 'Next: {np}',
-  'done.again': 'Play again',
-  'done.share': 'Share',
-  'done.shareText': 'Solved a {n}-piece jigsaw in {time} with a ×{combo} combo.',
-  'menu.daily': 'Daily puzzle #{num}',
-  'menu.dailyTitle': 'Daily puzzle #{num} · {np}',
-  'menu.dailyProgress': 'Daily puzzle #{num} · {placed} of {total}',
-  'menu.dailySub': 'Same for everyone. A new one every day.',
-  'menu.dailyContinue': 'Tap to carry on.',
-  'menu.dailyDone': 'Solved today in {time}',
-  'menu.dailyAgain': 'New one tomorrow. Tap to replay.',
-  'menu.streak': 'Streak: {nd}',
-  'done.daily': 'Daily puzzle #{num}. {np}. Best combo ×{combo}.',
-  'done.streak': 'Streak: {nd}. Next puzzle tomorrow.',
-  'done.menu': 'Menu',
-  'done.dailyShareText': 'Daily jigsaw #{num} solved in {time}. Combo ×{combo}. Streak: {nd}.',
-  'share.stats': '{np}. Combo ×{combo}.',
-  'banner.imageCopied': 'Picture and text copied',
-  'sync.prompt': 'Keep your progress on every device.',
-  'sync.login': 'Log in with Telegram',
-  'sync.as': 'Synced as {name}.',
-  'sync.logout': 'Log out',
-  'sync.confirmLogout': 'Log out on this device? Your progress stays here.',
-  'sync.ok': 'Logged in. Progress now syncs.',
-  'sync.failed': 'Telegram login did not finish. Try again.',
-  'pool.offer': 'Add this photo to the public pool',
-  'pool.title': 'Share your photo',
-  'pool.about': 'Once the site owner approves it in Telegram, other players can puzzle it too. Location and camera data are removed before anything is stored.',
-  'pool.nickname': 'Name to show (optional)',
-  'pool.consent': 'I took this photo or own the rights to it, it shows no identifiable people without their consent, and I grant the site a licence to use it.',
-  'pool.send': 'Send for review',
-  'pool.cancel': 'Cancel',
-  'pool.sent': 'Sent. It appears once approved.',
-  'pool.duplicate': 'This photo is already in the pool or waiting for review.',
-  'pool.tooSmall': 'This photo is too small for the pool.',
-  'pool.limited': 'Too many photos sent. Try again later.',
-  'pool.failed': 'Could not send the photo. Try again later.',
-  'praise.3': 'Nice',
-  'praise.5': 'Great',
-  'praise.7': 'On fire',
-  'praise.10': 'Unstoppable',
-  'praise.15': 'Legendary',
-  'err.webgl': 'This puzzle needs WebGL2, and this browser does not provide it. Try a recent Chrome, Safari or Firefox.',
+export type { Lang };
+export type Key = keyof typeof en.strings;
+type Forms = Partial<Record<Intl.LDMLPluralRule, string>>;
+type Dict = {
+  strings: Partial<Record<Key, string>>;
+  plural: { piece: Forms; day: Forms };
+  /** Pack picture titles by picture id. */
+  pics: Record<string, string>;
+  /** Stats map region names by ISO 3166-2 code. */
+  regions: Record<string, string>;
 };
 
-const uk: Record<keyof typeof en, string> = {
-  title: 'Пазл',
-  'menu.pieces': 'Шматки',
-  'menu.fewer': 'Менше шматків',
-  'menu.more': 'Більше шматків',
-  'menu.play': 'Грати',
-  'menu.continue': 'Продовжити · {placed} з {total}',
-  'menu.newPuzzle': 'Новий пазл',
-  'menu.shuffle': 'Інша картинка',
-  'pic.scene': 'Мальована сцена',
-  'pic.photo': 'Моє фото',
-  'pic.untitled': 'Без назви',
-  'gallery.title': 'Оберіть картинку',
-  'gallery.close': 'Закрити',
-  'gallery.photo': 'Моє фото',
-  'gallery.photoHint': 'З вашого пристрою',
-  'style.lofi': 'Lo-fi вулички',
-  'style.cozy': 'Затишні куточки',
-  'style.landscape': 'Краєвиди',
-  'style.ukrainian': 'Україна',
-  'style.xmas': 'Різдво',
-  'style.community': 'Від гравців',
-  'style.curated': 'Свіже',
-  'style.other': 'Інші картинки',
-  'set.title': 'Налаштування',
-  'set.sound': 'Звук',
-  'set.haptics': 'Вібрація',
-  'set.ghost': 'Підказка-картинка',
-  'set.ghostSub': 'Ледь помітна картинка на полі. Так легше.',
-  'set.ghostDaily': 'Підказка-картинка в пазлі дня',
-  'tip.hint': 'Застрягли? Увімкніть підказку-картинку в меню паузи.',
-  'set.bg': 'Рух фону',
-  'set.stats': 'Ділитися анонімною статистикою',
-  'set.statsSub': 'Час збирання й приблизна область. Без імені та IP-адреси.',
-  'done.stats': 'Як ідуть справи в інших',
-  'stats.title': 'Статистика',
-  'stats.loading': 'Завантаження…',
-  'stats.unavailable': 'Статистика зараз недоступна.',
-  'stats.retry': 'Спробувати ще',
-  'stats.empty': 'Ще жодного зібраного пазла. Зберіть свій — і ваша область з’явиться на мапі.',
-  'stats.totals': 'Зібрано: {all} загалом · {today} сьогодні',
-  'stats.metric': 'Мапа показує',
-  'stats.solves': 'Кількість',
-  'stats.speed': 'Швидкість',
-  'stats.solvesExplain': 'Скільки пазлів зібрали в кожній області.',
-  'stats.speedExplain': 'Час порівняно зі звичним для того ж розміру: 0,9× — приблизно на 10% швидше.',
-  'stats.mapLabel': 'Мапа України за областями',
-  'stats.fewer': 'Менше',
-  'stats.more': 'Більше',
-  'stats.slower': 'Повільніше',
-  'stats.faster': 'Швидше',
-  'stats.noData': 'Немає даних',
-  'stats.fewTimes': 'Замало, щоб рахувати час',
-  'stats.tapRegion': 'Торкніться області, щоб побачити деталі.',
-  'stats.regionLabel': '{name}: зібрано {n}',
-  'stats.regionNone': '{name}: немає даних',
-  'stats.regionEmpty': 'Звідси ще ніхто не зібрав пазл.',
-  'stats.solvedN': 'Зібрано: {n}',
-  'stats.paceFaster': 'на {p}% швидше, ніж зазвичай',
-  'stats.paceSlower': 'на {p}% повільніше, ніж зазвичай',
-  'stats.paceSame': 'як зазвичай',
-  'stats.paceNull': 'Тут замало пазлів, щоб порівнювати час.',
-  'stats.cities': 'Міста',
-  'stats.elsewhere': 'За межами України: {out} · Місце невідоме: {unk}',
-  'stats.approx': 'Місця приблизні: їх визначено за мережею, а не за GPS.',
-  'stats.daily': 'Пазл дня #{num} · {np}',
-  'stats.dailyNone': 'Сьогоднішній пазл дня ще ніхто не зібрав.',
-  'stats.dailyLine': 'Зібрано: {n} · медіана {median} · рекорд {best}',
-  'stats.dailyFastest': 'Найшвидші області',
-  'stats.bySize': 'За розміром',
-  'stats.colPieces': 'Шматки',
-  'stats.colSolved': 'Зібрано',
-  'stats.colMedian': 'Медіана',
-  'stats.colBest': 'Рекорд',
-  'set.bgReduced': 'Рух фону вимкнено, бо на пристрої ввімкнено зменшення руху.',
-  'set.language': 'Мова',
-  'set.done': 'Готово',
-  'hud.pause': 'Пауза',
-  'pause.title': 'Пауза',
-  'pause.saved': 'Пазл збережено — до нього можна повернутися з меню.',
-  'pause.continue': 'Продовжити',
-  'pause.recentre': 'Вирівняти поле',
-  'pause.restart': 'Почати знову',
-  'pause.confirmRestart': 'Почати цей пазл заново? Зібрані шматки знову розсиплються.',
-  'pause.exit': 'Вийти в меню',
-  'tip.drag': 'Перетягуйте шматки на поле. Біля потрібного місця шматок сам клацне й стане.',
-  'tip.combo': 'Поставте наступний шматок протягом 3 секунд, щоб почати комбо.',
-  'tip.comboGot': 'Комбо! Продовжуйте, поки коло не згасло.',
-  'tip.zoomTouch': 'Зведіть пальці, щоб наблизити. Тягніть стіл, щоб роздивитися, — навіть тримаючи шматок.',
-  'tip.zoomMouse': 'Коліщатко наближає. Тягніть стіл, щоб роздивитися.',
-  'tip.edges': 'Порада: шматки з рівним краєм — це рамка.',
-  'banner.border': 'Рамку зібрано',
-  'banner.photoFailed': 'Не вдалося відкрити зображення. Спробуйте JPEG або PNG.',
-  'banner.copied': 'Скопійовано',
-  'done.title': 'Зібрано за {time}',
-  'done.summary': '{np}. Найкраще комбо ×{combo}.',
-  'done.best': 'Новий особистий рекорд.',
-  'done.next': 'Далі: {np}',
-  'done.again': 'Ще раз',
-  'done.share': 'Поділитися',
-  'done.shareText': 'Пазл на {np} зібрано за {time}, комбо ×{combo}.',
-  'menu.daily': 'Пазл дня #{num}',
-  'menu.dailyTitle': 'Пазл дня #{num} · {np}',
-  'menu.dailyProgress': 'Пазл дня #{num} · {placed} з {total}',
-  'menu.dailySub': 'Однаковий для всіх. Щодня новий.',
-  'menu.dailyContinue': 'Натисніть, щоб продовжити.',
-  'menu.dailyDone': 'Сьогодні зібрано за {time}',
-  'menu.dailyAgain': 'Новий буде завтра. Натисніть, щоб зіграти ще.',
-  'menu.streak': 'Серія: {nd}',
-  'done.daily': 'Пазл дня #{num}. {np}. Найкраще комбо ×{combo}.',
-  'done.streak': 'Серія: {nd}. Наступний пазл завтра.',
-  'done.menu': 'Меню',
-  'done.dailyShareText': 'Пазл дня #{num} зібрано за {time}. Комбо ×{combo}. Серія: {nd}.',
-  'share.stats': '{np}. Комбо ×{combo}.',
-  'banner.imageCopied': 'Картинку й текст скопійовано',
-  'sync.prompt': 'Зберігайте прогрес на всіх пристроях.',
-  'sync.login': 'Увійти через Telegram',
-  'sync.as': 'Синхронізовано: {name}.',
-  'sync.logout': 'Вийти',
-  'sync.confirmLogout': 'Вийти на цьому пристрої? Прогрес залишиться тут.',
-  'sync.ok': 'Ви увійшли. Прогрес синхронізується.',
-  'sync.failed': 'Вхід через Telegram не завершився. Спробуйте ще раз.',
-  'pool.offer': 'Додати це фото до спільної добірки',
-  'pool.title': 'Поділитися фото',
-  'pool.about': 'Коли власник сайту схвалить його в Telegram, інші гравці теж зможуть його складати. Дані про місце й камеру видаляються ще до збереження.',
-  'pool.nickname': 'Підпис (необов’язково)',
-  'pool.consent': 'Це фото моє або я маю на нього права, на ньому немає впізнаваних людей без їхньої згоди, і я дозволяю сайту його використовувати.',
-  'pool.send': 'Надіслати на перевірку',
-  'pool.cancel': 'Скасувати',
-  'pool.sent': 'Надіслано. Фото з’явиться після схвалення.',
-  'pool.duplicate': 'Це фото вже є в добірці або чекає на перевірку.',
-  'pool.tooSmall': 'Фото замале для добірки.',
-  'pool.limited': 'Забагато надсилань. Спробуйте пізніше.',
-  'pool.failed': 'Не вдалося надіслати фото. Спробуйте пізніше.',
-  'praise.3': 'Гарно',
-  'praise.5': 'Чудово',
-  'praise.7': 'Вогонь',
-  'praise.10': 'Нестримно',
-  'praise.15': 'Легендарно',
-  'err.webgl': 'Для пазла потрібен WebGL2, а цей браузер його не підтримує. Спробуйте свіжий Chrome, Safari чи Firefox.',
-};
-
-export type Key = keyof typeof en;
-const dicts: Record<Lang, Record<Key, string>> = { en, uk };
+const loaders = import.meta.glob<Dict>(['./lang/*.json', '!./lang/en.json'], { import: 'default' });
+const dicts = new Map<Lang, Dict>([['en', en]]);
 
 let lang: Lang = 'en';
+let dict: Dict = en;
+let plural = new Intl.PluralRules('en');
+let numbers = new Intl.NumberFormat('en');
 
-export function detectLang(saved?: string): Lang {
-  if (saved === 'en' || saved === 'uk') return saved;
-  return navigator.languages.some((l) => l.toLowerCase().startsWith('uk')) ? 'uk' : 'en';
+/** Fetches a language's strings (no-op once loaded, and for English). */
+export async function loadLang(l: Lang): Promise<void> {
+  if (dicts.has(l)) return;
+  const load = loaders[`./lang/${l}.json`];
+  if (load) dicts.set(l, await load());
 }
 
+/** Switches to a loaded language and relabels every [data-t] / [data-t-label] node. */
 export function setLang(l: Lang) {
-  lang = l;
-  document.documentElement.lang = l;
-  document.title = t('title');
+  lang = dicts.has(l) ? l : 'en';
+  dict = dicts.get(lang)!;
+  const tag = langTag();
+  plural = new Intl.PluralRules(tag);
+  numbers = new Intl.NumberFormat(tag);
+  document.documentElement.lang = tag;
+  document.title = t('meta.title');
+  document.querySelector('meta[name="description"]')?.setAttribute('content', t('meta.description'));
   document.querySelectorAll<HTMLElement>('[data-t]').forEach((el) => {
     el.textContent = t(el.dataset.t as Key);
   });
@@ -308,31 +50,31 @@ export function setLang(l: Lang) {
   });
 }
 
-export function getLang() {
-  return lang;
-}
+export const getLang = () => lang;
+/** BCP 47 tag of the current language, for Intl and lang attributes. */
+export const langTag = () => langInfo(lang)?.tag ?? 'en';
+/** A number written the current language's way. */
+export const num = (n: number) => numbers.format(n);
 
-/** Ukrainian number agreement: [1, 2-4, 5+] forms. */
-function ukForm(n: number, forms: [string, string, string]) {
-  const d = n % 10, h = n % 100;
-  return d === 1 && h !== 11 ? forms[0] : d >= 2 && d <= 4 && (h < 12 || h > 14) ? forms[1] : forms[2];
+function count(forms: Forms, fallback: Forms, n: number) {
+  const f = forms[plural.select(n)] ?? forms.other ?? fallback[n === 1 ? 'one' : 'other']!;
+  return f.replace('#', num(n));
 }
-
-/** "24 pieces" / "24 шматки". */
-export function pieces(n: number) {
-  if (lang === 'en') return `${n} ${n === 1 ? 'piece' : 'pieces'}`;
-  return `${n} ${ukForm(n, ['шматок', 'шматки', 'шматків'])}`;
-}
-
+/** "24 pieces" / "24 шматки" / "24ピース". */
+export const pieces = (n: number) => count(dict.plural.piece, en.plural.piece, n);
 /** "3 days" / "3 дні". */
-export function days(n: number) {
-  if (lang === 'en') return `${n} ${n === 1 ? 'day' : 'days'}`;
-  return `${n} ${ukForm(n, ['день', 'дні', 'днів'])}`;
-}
+export const days = (n: number) => count(dict.plural.day, en.plural.day, n);
+
+/** A pack picture's title in the current language; `fallback` is the manifest's (English) one. */
+export const picTitle = (id: string, fallback?: string) =>
+  (lang === 'en' ? fallback : dict.pics[id]) || fallback || en.pics[id as keyof typeof en.pics];
+/** A stats map region's name in the current language. */
+export const regionTitle = (code: string, fallback: string) => dict.regions[code] || fallback;
 
 export function t(key: Key, vars: Record<string, string | number> = {}) {
   const v: Record<string, string | number> = { ...vars };
   if (typeof v.n === 'number' && v.np === undefined) v.np = pieces(v.n);
   if (typeof v.d === 'number' && v.nd === undefined) v.nd = days(v.d);
-  return dicts[lang][key].replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ''));
+  const s = dict.strings[key] ?? en.strings[key];
+  return s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ''));
 }

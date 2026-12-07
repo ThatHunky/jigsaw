@@ -207,7 +207,7 @@ describe('submit → pending → review → published manifest', () => {
     assert.equal(r.status, 422);
     assert.equal(r.body.error, 'wrong_aspect');
 
-    r = await submit(app.url, { image: await photo(640, 480) });
+    r = await submit(app.url, { image: await photo(600, 450) });
     assert.equal(r.body.error, 'too_small');
 
     r = await submit(app.url, { image: good, origin: 'https://evil.example' });
@@ -333,8 +333,8 @@ describe('submit → pending → review → published manifest', () => {
     // The same picture again is refused; so is one too small, and one from a non-admin.
     tg.push({ message: { message_id: 501, from: { id: ADMIN }, chat: { id: ADMIN }, document: { file_id: 'own1', mime_type: 'image/jpeg' } } });
     await waitFor(() => tg.calls.some((c) => c.method === 'sendMessage' && /Already in the pool/.test(c.params.text)));
-    tg.files.set('tiny', await photo(640, 480));
-    tg.push({ message: { message_id: 502, from: { id: ADMIN }, chat: { id: ADMIN }, photo: [{ file_id: 'tiny', width: 640, height: 480 }] } });
+    tg.files.set('tiny', await photo(600, 450));
+    tg.push({ message: { message_id: 502, from: { id: ADMIN }, chat: { id: ADMIN }, photo: [{ file_id: 'tiny', width: 600, height: 450 }] } });
     await waitFor(() => tg.calls.some((c) => c.method === 'sendMessage' && /Too small/.test(c.params.text)));
     tg.files.set('stranger', await photo(1600, 1200));
     tg.push({ message: { message_id: 503, from: { id: 4242 }, chat: { id: 4242 }, photo: [{ file_id: 'stranger', width: 1600, height: 1200 }] } });

@@ -47,12 +47,13 @@ const STILL_TIME: f32 = 40.0;
 #[wasm_bindgen]
 impl Game {
     /// `safe` asks for the plainest context (no MSAA, browser-default GPU),
-    /// a diagnostic for devices whose compositor misbehaves.
+    /// a diagnostic for devices whose compositor misbehaves. `quality` is
+    /// 0 (weak or software GPU: no MSAA, cheap shadows), 1 or 2 (full).
     #[wasm_bindgen(constructor)]
-    pub fn new(canvas: HtmlCanvasElement, safe: bool) -> Result<Game, JsValue> {
+    pub fn new(canvas: HtmlCanvasElement, safe: bool, quality: u8) -> Result<Game, JsValue> {
         let opts = js_sys::Object::new();
         for (k, v) in [
-            ("antialias", JsValue::from_bool(!safe)),
+            ("antialias", JsValue::from_bool(!safe && quality > 0)),
             ("alpha", JsValue::FALSE),
             ("depth", JsValue::TRUE),
             ("premultipliedAlpha", JsValue::TRUE),
@@ -67,7 +68,7 @@ impl Game {
             .ok_or("WebGL2 is not available")?
             .dyn_into()?;
         Ok(Game {
-            r: Renderer::new(gl)?,
+            r: Renderer::new(gl, quality)?,
             cam: Camera::new(),
             sim: None,
             touch: Gestures::default(),
@@ -84,6 +85,33 @@ impl Game {
             bg_motion: true,
             motes: particles::Motes::new(36),
         })
+    }
+
+    /// Steps the quality level at run time (the context's MSAA stays as created).
+    pub fn set_quality(&mut self, quality: u8) {
+        self.r.set_quality(quality);
+    }
+
+    /// Forces the next frame to be drawn even if the scene is still (before
+    /// the canvas is read back, after the tab comes back).
+    pub fn redraw(&mut self) {
+        self.r.invalidate();
+    }
+
+    /// Draws the scene as it stands with no confetti, motes or sheen sweep, for the
+    /// share picture to read back; the next `frame` draws the full scene over it.
+    pub fn render_clean(&mut self) {
+        // Not a frame of the game: keep it out of `frames_drawn` (the quality ladder's input).
+        let drawn = self.r.drawn;
+        self.r.invalidate();
+        self.r.render(&self.cam, &self.poses, &[], -10.0, self.bg_time);
+        self.r.invalidate();
+        self.r.drawn = drawn;
+    }
+
+    /// Frames actually drawn so far; still scenes are skipped.
+    pub fn frames_drawn(&self) -> u32 {
+        self.r.drawn
     }
 
     /// Largest texture edge this GPU accepts; JS scales images to fit.
@@ -134,6 +162,8 @@ impl Game {
         self.touch.clear();
         // A new puzzle always starts running, whatever the old one was doing.
         self.paused = false;
+        let mut sim = sim;
+        sim.free_snap = self.r.ghost > 0.0;
         self.sim = Some(sim);
         Ok(())
     }
@@ -193,6 +223,8 @@ impl Game {
     pub fn resize(&mut self, css_w: f32, css_h: f32, dpr: f32) {
         let was_portrait = self.cam.aspect() < 1.0;
         self.dpr = dpr;
+        // Sizing the canvas clears it, even to the same size.
+        self.r.invalidate();
         self.cam.resize(css_w * dpr, css_h * dpr);
         self.cam.inset_top = self.insets_css.0 * dpr;
         self.cam.inset_bottom = self.insets_css.1 * dpr;
@@ -211,8 +243,13 @@ impl Game {
         }
     }
 
+    /// Picture hint strength (0 = off). With the hint on, a piece also locks on
+    /// its own spot with no placed neighbour: the picture already shows where.
     pub fn set_ghost(&mut self, v: f32) {
         self.r.ghost = v.clamp(0.0, 1.0);
+        if let Some(s) = &mut self.sim {
+            s.free_snap = self.r.ghost > 0.0;
+        }
     }
 
     /// Pause sheet: the timer and combo stop and the table ignores touches;
@@ -231,6 +268,12 @@ impl Game {
         if let Some(s) = &mut self.sim {
             s.paused = paused;
         }
+    }
+
+    /// Table colours for the page theme: false = dark felt (default), true = light.
+    /// Pieces keep the picture's own colours either way.
+    pub fn set_theme(&mut self, light: bool) {
+        self.r.theme = if light { 1.0 } else { 0.0 };
     }
 
     /// 0 = still background (fixed glow, no dust), 1 = animated.

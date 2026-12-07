@@ -167,6 +167,8 @@ export function createHttpServer({ config, store, onSubmitted, routes, log = con
         log.error(`[http] ${req.method} ${path}: ${e.stack ?? e}`);
         e = new HttpError(500, 'internal');
       }
+      // Refused submissions leave a trace (status and reason only), so "my photo never arrived" can be answered.
+      if (path === '/api/submit' && e.status !== 405) log.info(`[submit] refused ${e.status} ${e.code}`);
       if (res.headersSent) return res.destroy();
       // An unread request body (e.g. too large) must not be left on a keep-alive socket.
       const close = !req.complete;

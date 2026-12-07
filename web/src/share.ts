@@ -3,7 +3,12 @@
 
 const W = 1080;
 const H = 1350;
-const FELT = '#0e0c1d';
+// The board's window on the card (see composeShare).
+const BOX_PAD = 60;
+const BOX_W = W - BOX_PAD * 2;
+const BOX_H = 780;
+/** Width / height of that window: the capture crops the canvas to this shape. */
+export const SHARE_FRAME = BOX_W / BOX_H;
 const FONT = '"Roboto Flex", system-ui, sans-serif';
 
 /** The interface's current colour roles (the scheme taken from the picture). */
@@ -42,17 +47,32 @@ function rounded(g: CanvasRenderingContext2D, x: number, y: number, w: number, h
   g.closePath();
 }
 
+/** Breakable pieces of `text`: words with their trailing spaces, and single characters in
+ *  scripts written without spaces (Japanese, Chinese), via Intl.Segmenter where present. */
+function pieces(text: string): string[] {
+  const lang = document.documentElement.lang || undefined;
+  if ('Segmenter' in Intl) {
+    const out: string[] = [];
+    for (const { segment } of new Intl.Segmenter(lang, { granularity: 'word' }).segment(text)) {
+      if (/^\s+$/.test(segment) && out.length) out[out.length - 1] += segment;
+      else out.push(segment);
+    }
+    return out;
+  }
+  return text.match(/[\u3000-\u9fff\uac00-\ud7af\uff00-\uffef]|[^\s\u3000-\u9fff\uac00-\ud7af\uff00-\uffef]+\s*|\s+/g) ?? [text];
+}
+
 function wrapLines(g: CanvasRenderingContext2D, text: string, max: number): string[] {
   const out: string[] = [];
   let line = '';
-  for (const w of text.split(' ')) {
-    const next = line ? `${line} ${w}` : w;
-    if (g.measureText(next).width > max && line) {
-      out.push(line);
-      line = w;
+  for (const w of pieces(text)) {
+    const next = line + w;
+    if (g.measureText(next.trimEnd()).width > max && line.trim()) {
+      out.push(line.trimEnd());
+      line = w.trimStart();
     } else line = next;
   }
-  if (line) out.push(line);
+  if (line.trim()) out.push(line.trimEnd());
   return out;
 }
 
@@ -66,7 +86,7 @@ function extruded(g: CanvasRenderingContext2D, text: string, x: number, y: numbe
   g.fillText(text, x, y);
 }
 
-export async function composeShare(board: ImageBitmap, card: ShareCard): Promise<Blob> {
+export async function composeShare(board: HTMLCanvasElement | ImageBitmap, card: ShareCard): Promise<Blob> {
   const all = `${card.heading}${card.time}${card.stats}${card.extra ?? ''}${card.footer}`;
   await Promise.all([
     document.fonts.load(`900 extra-expanded 150px ${FONT}`, all),
@@ -76,17 +96,22 @@ export async function composeShare(board: ImageBitmap, card: ShareCard): Promise
   const ON = role('on-surface', '#e8e3f0');
   const MUTED = role('on-surface-variant', '#ada9b5');
   const HERO = role('primary', '#c7bfff');
+  const light = document.documentElement.dataset.theme === 'light';
+  // The table's own colour behind the board; the page itself is the felt (dark) or, on the
+  // light theme, a light surface, so the scheme's text roles keep their contrast.
+  const FELT = getComputedStyle(document.documentElement).getPropertyValue('--felt').trim() || '#0e0c1d';
+  const PAGE = light ? role('surface-container', '#f1ecf6') : FELT;
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
   const g = c.getContext('2d')!;
-  g.fillStyle = FELT;
+  g.fillStyle = PAGE;
   g.fillRect(0, 0, W, H);
 
   // The board photo, framed like a print on a dusk mat.
-  const pad = 60;
-  const boxW = W - pad * 2;
-  const boxH = 780;
+  const pad = BOX_PAD;
+  const boxW = BOX_W;
+  const boxH = BOX_H;
   const k = Math.min(boxW / board.width, boxH / board.height);
   const bw = board.width * k;
   const bh = board.height * k;
@@ -115,7 +140,7 @@ export async function composeShare(board: ImageBitmap, card: ShareCard): Promise
   y += 150;
   setFont(g, `900 150px ${FONT}`, 'extra-expanded');
   const edge = (k: number) => shade(HERO, k / 100);
-  extruded(g, card.time, x - 6, y, HERO, [edge(25), edge(40), edge(60)]);
+  extruded(g, card.time, x - 6, y, HERO, light ? [edge(35), edge(50), edge(70)] : [edge(25), edge(40), edge(60)]);
 
   y += 74;
   setFont(g, `600 40px ${FONT}`);

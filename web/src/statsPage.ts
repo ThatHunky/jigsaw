@@ -3,7 +3,7 @@
 // quiet "not available" state, never a console error.
 
 import { dateKey, dayNumber } from './daily';
-import { getLang, t, type Key } from './i18n';
+import { num as fmtNum, regionTitle, t, type Key } from './i18n';
 import { SIZES } from './store';
 
 type Times = { solves: number; median: number | null; best?: number | null };
@@ -55,8 +55,7 @@ let metric: 'solves' | 'pace' = 'solves';
 let selected: string | null = null;
 let isOpen = false;
 
-const nf = () => new Intl.NumberFormat(getLang() === 'uk' ? 'uk-UA' : 'en-US');
-const num = (n: number) => nf().format(n);
+const num = (n: number) => fmtNum(n);
 const dash = '—';
 function time(s: number | null | undefined): string {
   if (s === null || s === undefined) return dash;
@@ -71,7 +70,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 }
 const regionName = (code: string) => {
   const r = map?.regions[code];
-  return r ? (getLang() === 'uk' ? r.name_uk : r.name_en) : code;
+  return r ? regionTitle(code, r.name_en) : code;
 };
 
 function loadMap(): Promise<MapData | null> {
@@ -261,23 +260,29 @@ function mapView(d: PublicStats, m: MapData, empty: boolean) {
       // The shape itself is too small to hit: the marker is the target.
       p.setAttribute('aria-hidden', 'true');
       p.addEventListener('click', () => pick(code));
-      // A visible dot, and a larger invisible circle around it that takes the taps and focus.
-      const dot = document.createElementNS(SVG, 'circle');
-      dot.setAttribute('cx', String(r.c[0]));
-      dot.setAttribute('cy', String(r.c[1]));
-      dot.setAttribute('r', '13');
-      dot.style.fill = fillOf(scale(d.regions?.[code]));
-      dot.setAttribute('aria-hidden', 'true');
-      dot.classList.add('st-marker');
+      // Kyiv: a visible dot. Sevastopol has none, so it does not stand out from Crimea; its
+      // own small shape still shows its colour. Both get an invisible circle for taps and focus.
+      const capital = code === 'UA-30';
+      if (capital) {
+        const dot = document.createElementNS(SVG, 'circle');
+        dot.setAttribute('cx', String(r.c[0]));
+        dot.setAttribute('cy', String(r.c[1]));
+        dot.setAttribute('r', '13');
+        dot.style.fill = fillOf(scale(d.regions?.[code]));
+        dot.setAttribute('aria-hidden', 'true');
+        dot.classList.add('st-marker');
+        markers.push(dot);
+      }
       const hit = document.createElementNS(SVG, 'circle');
       hit.setAttribute('cx', String(r.c[0]));
       hit.setAttribute('cy', String(r.c[1]));
-      hit.setAttribute('r', '72'); // about 44 CSS px across on a phone
+      // Kyiv: about 44 CSS px across on a phone. Sevastopol: smaller, so taps on Crimea stay Crimea's.
+      hit.setAttribute('r', capital ? '72' : '34');
       hit.dataset.code = code;
       hit.classList.add('st-region', 'st-hit');
       if (selected === code) hit.classList.add('sel');
       target(hit, code);
-      markers.push(dot, hit);
+      markers.push(hit);
     } else {
       target(p, code);
     }
@@ -287,7 +292,8 @@ function mapView(d: PublicStats, m: MapData, empty: boolean) {
   // The selected outline drawn again on top (a copy, so the tab order stays put), so its
   // stroke is not covered by neighbours.
   const sel = selected && (TINY.has(selected)
-    ? markers.find((m) => m.classList.contains('st-marker') && m.nextElementSibling?.getAttribute('data-code') === selected) ?? null
+    ? markers.find((m) => m.classList.contains('st-marker') && m.nextElementSibling?.getAttribute('data-code') === selected)
+      ?? svg.querySelector<SVGElement>(`path[data-code="${selected}"]`)
     : svg.querySelector<SVGElement>(`.sel[tabindex]`));
   if (sel) {
     const ring = sel.cloneNode() as SVGElement;
@@ -328,7 +334,7 @@ function legend(d: PublicStats) {
 function paceText(p: number) {
   const pct = Math.round(Math.abs(1 - p) * 100);
   const how = pct < 2 ? t('stats.paceSame') : t(p < 1 ? 'stats.paceFaster' : 'stats.paceSlower', { p: pct });
-  return `${nf().format(p)}× · ${how}`;
+  return `${num(p)}× · ${how}`;
 }
 
 function sizeTable(rows: [number, number | null, number | null, number | null | undefined][], withBest: boolean) {

@@ -5,7 +5,8 @@
   "scripts": {
     "wasm": "../scripts/build-wasm.sh",
     "dev": "vite",
-    "build": "../scripts/build-wasm.sh && tsc --noEmit && vite build",
+    "build": "../scripts/build-wasm.sh && node ../scripts/check-i18n.mjs && tsc --noEmit && vite build",
+    "check:i18n": "node ../scripts/check-i18n.mjs",
     "preview": "vite preview --host"
   },
   "devDependencies": {

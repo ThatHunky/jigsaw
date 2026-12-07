@@ -10,7 +10,7 @@
 // in a review chat, with an optional caption as its title. It is published at once.
 
 import { cleanText } from './http.mjs';
-import { ImageError, normalizeOwnerImage, reviewPreview } from './images.mjs';
+import { ImageError, MIN_W, normalizeOwnerImage, reviewPreview } from './images.mjs';
 import { ID_RE } from './store.mjs';
 
 // Bot API getFile serves files up to 20 MB.
@@ -181,7 +181,7 @@ export function createReviewBot({ config, store, stats = null, log = console }) 
   }
 
   const UPLOAD_ERRORS = {
-    too_small: 'Too small: the 4:3 crop must be at least 800 px wide.',
+    too_small: `Too small: the 4:3 crop must be at least ${MIN_W} px wide.`,
     too_large: 'Too large: Telegram lets bots download files up to 20 MB.',
     bad_image: 'Could not read that image. Send it as a photo, or as a JPEG/PNG/WebP file.',
   };

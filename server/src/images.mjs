@@ -40,7 +40,7 @@ function crop43(w, h) {
 // -----------------------------------------------------------------------------
 
 export const MAX_W = 2048; // the client caps at 2048; larger inputs are downscaled
-export const MIN_W = 800; // smaller photos make blurry puzzles
+export const MIN_W = 640; // smaller photos make blurry puzzles (640 lets Telegram-compressed photos and portrait screenshots in; the owner still sees each one)
 const MAX_INPUT_PIXELS = 4096 * 4096; // decompression-bomb guard
 // The owner's own uploads through the bot: phone originals up to 64 MP.
 const OWNER_MAX_PIXELS = 8192 * 8192;

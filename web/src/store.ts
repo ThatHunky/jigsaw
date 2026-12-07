@@ -25,7 +25,7 @@ export type Progress = {
   settings: {
     sound: boolean;
     haptics: boolean;
-    lang?: 'en' | 'uk';
+    lang?: string;
     /** Picture hint (faint picture on the board) in free play; undefined = off. */
     ghost?: boolean;
     /** Picture hint in the daily puzzle, kept apart so free play never makes the daily easier;
@@ -48,7 +48,7 @@ export type Progress = {
   dailyRun: Current | null;
 };
 
-export const SIZES = [24, 35, 48, 70, 100, 150, 216];
+export const SIZES = [24, 35, 48, 70, 100, 150, 216, 300, 400, 500];
 
 const KEY = 'jigsaw.progress.v1';
 const PHOTO_KEY = 'jigsaw.photo.v1';

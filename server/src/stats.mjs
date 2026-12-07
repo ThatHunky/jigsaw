@@ -22,7 +22,7 @@ import { UA_REGIONS } from './ua-regions.mjs';
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
-export const SIZES = [24, 35, 48, 70, 100, 150, 216];
+export const SIZES = [24, 35, 48, 70, 100, 150, 216, 300, 400, 500];
 /** Copy of WEEK in web/src/daily.ts: the daily's piece count by UTC weekday of its date. Keep in sync. */
 const DAILY_WEEK = [70, 24, 35, 35, 48, 48, 70];
 export const MIN_SOLVES = 3; // privacy threshold for any time figure

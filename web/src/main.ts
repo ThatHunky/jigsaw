@@ -3,17 +3,19 @@ import init, { Game } from './wasm/jigsaw_core.js';
 import { haptic, setHaptics } from './feel/haptics';
 import { sfx, setSound, unlockAudio } from './feel/audio';
 import { placeholderScene } from './placeholder';
-import { detectLang, getLang, setLang, t, type Key, type Lang } from './i18n';
+import { getLang, loadLang, num, picTitle, setLang, t, type Key, type Lang } from './i18n';
+import { isLang, langInfo, langOfPath, langPath, matchLang } from './langs';
 import {
   SIZES, decodeState, encodeState, loadPhoto, loadProgress, persistStorage, savePhoto, saveProgress, savedPlaced,
   type Current, type Progress,
 } from './store';
 import { dailyPieces, dailySeed, dateKey, dayNumber, pruneDaily, streak } from './daily';
-import { composeShare } from './share';
+import { SHARE_FRAME, composeShare } from './share';
 import { initSync, login, logout, push, type SyncUser } from './sync';
 import { FrameSampler, configureStats, rendererName, statError, statEvent, statSolve, watchErrors } from './stats';
 import { closeStats, openStats, renderStats } from './statsPage';
-import { themeFrom, themeFromArgb } from './theme';
+import { detectGfx, rememberGfx, type Tier } from './gfx';
+import { onTheme, setThemeMode, themeFrom, themeFromArgb, themeMode, type ThemeMode } from './theme';
 
 // Event codes from core/src/sim.rs (`ev`).
 const EV = { PICKUP: 1, DROP: 2, SNAP: 3, IMPACT: 4, MAGNET: 5, EDGE: 6, COMPLETE: 7, PROGRESS: 8 } as const;
@@ -43,7 +45,15 @@ const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).p
 const rand = () => (Math.random() * 2 ** 31) | 0;
 
 const progress: Progress = loadProgress();
-setLang(detectLang(progress.settings.lang));
+// Language: a language page (/uk/, /de/ …) shows its language for that visit, whatever was
+// saved, so a link to it always shows what it promises. The root page shows the saved
+// choice, else the browser's best match, and moves the address to that language's page.
+// Only the language menu saves a choice.
+const pathLang = langOfPath(location.pathname);
+const startLang: Lang = pathLang ?? (isLang(progress.settings.lang) ? progress.settings.lang : matchLang(navigator.languages ?? []));
+await loadLang(startLang).catch(() => {}); // unreachable chunk: English
+setLang(startLang);
+if (!pathLang && getLang() !== 'en') history.replaceState(history.state, '', langPath(getLang()) + location.search + location.hash);
 configureStats({ enabled: progress.settings.stats !== false, lang: getLang() });
 watchErrors();
 statEvent({ type: 'open', vw: innerWidth, vh: innerHeight });
@@ -63,9 +73,13 @@ async function main() {
     return fail(e);
   }
   const glSafe = new URLSearchParams(location.search).get('gl') === 'safe';
+  // Weak and software GPUs start on a cheaper tier; the frame-time ladder in the loop
+  // steps further down (and remembers it) if frames still run long.
+  const gfx = detectGfx();
+  let tier: Tier = gfx.tier;
   let game: Game;
   try {
-    game = new Game(canvas, glSafe);
+    game = new Game(canvas, glSafe, tier);
   } catch (e) {
     statError('webgl-unsupported');
     return fail(e);
@@ -74,7 +88,7 @@ async function main() {
   persistStorage();
 
   // ---- sizing ---------------------------------------------------------
-  let dprCap = 2;
+  let dprCap = gfx.dpr;
   const dpr = () => Math.min(window.devicePixelRatio || 1, dprCap);
   const fit = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight, d = dpr();
@@ -235,7 +249,8 @@ async function main() {
   /** Bumped whenever the menu preview is reloaded, so a stale "preview complete" does not
    *  start a puzzle for a picture that is no longer shown. */
   let menuGen = 0;
-  let sheetOpen: 'settings' | 'pause' | 'gallery' | 'stats' | null = null;
+  type Sheet = 'settings' | 'pause' | 'gallery' | 'stats' | 'langs' | 'about';
+  let sheetOpen: Sheet | null = null;
   /** The player picked a picture or size in this menu visit: Play becomes the main action
    *  and a saved run moves to the secondary link. */
   let wantNew = false;
@@ -288,9 +303,14 @@ async function main() {
   }
   function applyMerged(merged: Progress) {
     if (merged === progress) return;
+    // Another device's language choice follows only while this page shows the saved choice
+    // (not a language page someone followed a link to).
+    // (A device with no choice of its own yet follows too, unless it came in on a language page.)
+    const showsSaved = progress.settings.lang === getLang() || (!isLang(progress.settings.lang) && !pathLang);
     Object.assign(progress, merged);
     saveProgress(progress); // local copy only: no push loop
-    if (progress.settings.lang && progress.settings.lang !== getLang()) switchLang(progress.settings.lang);
+    const l = progress.settings.lang;
+    if (showsSaved && isLang(l) && l !== getLang()) void switchLang(l);
     else applySettings();
     if (mode === 'menu') renderMenu();
   }
@@ -330,15 +350,60 @@ async function main() {
   /** Name shown under the preview. */
   function pictureTitle(key: string): string {
     if (key === 'photo') return t('pic.photo');
-    if (key.startsWith('pack:')) return allPictures.find((e) => e.id === key.slice(5))?.title || t('pic.untitled');
+    if (key.startsWith('pack:')) {
+      const e = allPictures.find((x) => x.id === key.slice(5));
+      return (e && picTitle(e.id, e.title)) || t('pic.untitled');
+    }
     return t('pic.scene');
   }
 
   /** Start screen: picture, piece count, the one main action, today's daily. */
+  /** The start screen's picture title stays on one line beside its keys: narrower type first,
+   *  then smaller, and only a title that still does not fit takes a second line. Never cut. */
+  function fitTitle() {
+    const el = $('picTitle');
+    if (!el.clientWidth) return; // hidden: measured when the menu shows (renderMenu)
+    el.classList.remove('tight', 'tighter', 'wrap');
+    for (const c of ['tight', 'tighter', 'wrap']) {
+      if (el.scrollWidth <= el.clientWidth + 1) return;
+      el.classList.remove('tight', 'tighter');
+      el.classList.add(c);
+    }
+  }
+  /** The wordmark keeps to one line beside the keys: narrower, then smaller (CJK names have
+   *  no width axis, so they only get smaller). */
+  function fitWordmark() {
+    const el = $('wordmark');
+    if (!el.clientWidth) return;
+    el.classList.remove('w1', 'w2', 'wrap');
+    el.style.fontSize = '';
+    for (const c of ['w1', 'w2']) {
+      if (el.scrollWidth <= el.clientWidth + 1) return;
+      el.classList.remove('w1');
+      el.classList.add(c);
+    }
+    // A hyphenated name (Quebra-cabeça) breaks at its hyphen at full size instead.
+    if (/-/.test(el.textContent ?? '')) {
+      el.classList.remove('w2');
+      el.classList.add('w1', 'wrap');
+      if (el.scrollWidth <= el.clientWidth + 1) return;
+    }
+    let size = parseFloat(getComputedStyle(el).fontSize);
+    while (el.scrollWidth > el.clientWidth + 1 && size > 24) {
+      size -= 2;
+      el.style.fontSize = `${size}px`;
+    }
+  }
+  addEventListener('resize', fitTitle);
+  addEventListener('resize', fitWordmark);
+  void document.fonts.ready.then(fitWordmark);
+  void document.fonts.ready.then(fitTitle);
   function renderMenu() {
     $('picTitle').textContent = pictureTitle(menuPic.key);
+    fitTitle();
+    fitWordmark();
     const i = sizeIdx();
-    $('sizeN').textContent = String(SIZES[i]);
+    $('sizeN').textContent = num(SIZES[i]);
     $<HTMLButtonElement>('sizeDown').disabled = i === 0;
     $<HTMLButtonElement>('sizeUp').disabled = i === SIZES.length - 1;
     const run = progress.current && savedPlaced(progress.current);
@@ -583,6 +648,7 @@ async function main() {
     const b = $('banner');
     b.hidden = false;
     b.textContent = text;
+    b.classList.toggle('long', text.length > 48);
     b.style.animation = 'none';
     void b.offsetWidth;
     b.style.animation = '';
@@ -731,6 +797,12 @@ async function main() {
 
   // ---- public pool: the player's own photo, sent for review on request ----
   function openPool() {
+    // A photo the pool would refuse: say so now, not after the form is filled in.
+    if (playPic?.key === 'photo' && cropWidth(playPic.bitmap) < POOL_MIN_W) {
+      statError('pool-too-small');
+      banner(tooSmallText(playPic.bitmap));
+      return;
+    }
     $<HTMLInputElement>('poolConsent').checked = false;
     $<HTMLButtonElement>('poolSend').disabled = true;
     $('card').hidden = true;
@@ -740,12 +812,17 @@ async function main() {
     $('pool').hidden = true;
     $('card').hidden = false;
   }
+  /** Narrowest 4:3 crop the pool takes (server/src/images.mjs MIN_W; keep the two equal). */
+  const POOL_MIN_W = 640;
+  /** Width of the centre 4:3 crop of `bmp`. */
+  const cropWidth = (bmp: ImageBitmap) => Math.floor(Math.min(bmp.width, (bmp.height * 4) / 3));
+  const tooSmallText = (bmp: ImageBitmap) => t('pool.tooSmall', { min: POOL_MIN_W, w: cropWidth(bmp) });
   /** Centre 4:3 crop, at most 2048 wide, re-encoded through a canvas (drops EXIF/GPS). */
   function poolImage(bmp: ImageBitmap): Promise<Blob> | null {
     let { width: w, height: h } = bmp;
     let sx = 0, sy = 0;
     if (w * 3 > h * 4) { sx = (w - (h * 4) / 3) / 2; w = (h * 4) / 3; } else { sy = (h - (w * 3) / 4) / 2; h = (w * 3) / 4; }
-    if (w < 800) return null;
+    if (w < POOL_MIN_W) return null;
     const k = Math.min(1, 2048 / w);
     const c = document.createElement('canvas');
     c.width = Math.round(w * k);
@@ -770,7 +847,8 @@ async function main() {
         const res = await fetch('/api/submit', { method: 'POST', body: fd });
         msg = res.status === 202 ? 'pool.sent'
           : res.status === 409 ? 'pool.duplicate'
-          : res.status === 422 ? 'pool.tooSmall'
+          // 422 is any failed image check; only too_small means the size message.
+          : res.status === 422 ? ((await res.json().catch(() => null))?.error === 'too_small' ? 'pool.tooSmall' : 'pool.failed')
           : res.status === 429 ? 'pool.limited'
           : 'pool.failed';
       }
@@ -778,8 +856,10 @@ async function main() {
       console.error(e);
     }
     if (msg === 'pool.sent' || msg === 'pool.duplicate') $('poolOffer').hidden = true;
+    if (msg === 'pool.tooSmall') statError('pool-too-small');
+    else if (msg === 'pool.failed') statError('pool-failed');
     closePool();
-    banner(t(msg));
+    banner(msg === 'pool.tooSmall' ? tooSmallText(playPic.bitmap) : t(msg));
   }
 
   // ---- share picture: the finished board, cropped straight off the canvas ----
@@ -789,7 +869,12 @@ async function main() {
     shareFile = null;
     captureFor = r;
   }
-  /** Runs right after a frame is drawn, while the WebGL buffer still holds it. */
+  /**
+   * Runs right after `game.render_clean()` (no confetti), while the WebGL buffer still
+   * holds that frame: copies the board out at once (a 2D drawImage reads it synchronously).
+   * The crop has the share card's frame shape and is centred on the board, sliding inside
+   * the canvas where the board runs to its edge, so the card shows only real table around it.
+   */
   function captureNow() {
     const r = captureFor;
     captureFor = null;
@@ -798,17 +883,28 @@ async function main() {
     if (box.length < 4) return;
     const k = canvas.width / canvas.clientWidth;
     const pad = (box[2] - box[0]) * 0.06;
-    const x0 = Math.max(0, (box[0] - pad) * k), y0 = Math.max(0, (box[1] - pad) * k);
-    const x1 = Math.min(canvas.width, (box[2] + pad) * k), y1 = Math.min(canvas.height, (box[3] + pad * 1.6) * k);
-    if (x1 - x0 < 8 || y1 - y0 < 8) return;
-    void createImageBitmap(canvas, x0, y0, x1 - x0, y1 - y0)
-      .then((bmp) => composeShare(bmp, {
-        heading: isDaily(r) ? t('menu.daily', { num: dayNumber(r.day) }) : t('title'),
-        time: fmt(r.secs),
-        stats: t('share.stats', { n: r.n, combo: r.combo }),
-        extra: isDaily(r) ? t('menu.streak', { d: r.streak }) + '.' : undefined,
-        footer: location.host,
-      }))
+    // Board plus margin (a little more below, for its shadow), in device pixels.
+    let w = (box[2] - box[0] + pad * 2) * k;
+    let h = (box[3] - box[1] + pad * 2.6) * k;
+    const cx = ((box[0] + box[2]) / 2) * k, cy = ((box[1] + box[3]) / 2 + pad * 0.3) * k;
+    if (w / h < SHARE_FRAME) w = h * SHARE_FRAME; else h = w / SHARE_FRAME;
+    const fit = Math.min(1, canvas.width / w, canvas.height / h);
+    w = Math.floor(w * fit);
+    h = Math.floor(h * fit);
+    if (w < 8 || h < 8) return;
+    const x0 = Math.round(Math.min(Math.max(0, cx - w / 2), canvas.width - w));
+    const y0 = Math.round(Math.min(Math.max(0, cy - h / 2), canvas.height - h));
+    const board = document.createElement('canvas');
+    board.width = w;
+    board.height = h;
+    board.getContext('2d')!.drawImage(canvas, x0, y0, w, h, 0, 0, w, h);
+    void composeShare(board, {
+      heading: isDaily(r) ? t('menu.daily', { num: dayNumber(r.day) }) : t('title'),
+      time: fmt(r.secs),
+      stats: t('share.stats', { n: r.n, combo: r.combo }),
+      extra: isDaily(r) ? t('menu.streak', { d: r.streak }) + '.' : undefined,
+      footer: location.host,
+    })
       .then((blob) => {
         if (last === r) shareFile = new File([blob], `jigsaw-${isDaily(r) ? dayNumber(r.day) : r.n}.jpg`, { type: 'image/jpeg' });
       })
@@ -968,37 +1064,81 @@ async function main() {
       b.setAttribute('aria-checked', String(!forcedOff && settingOn(k)));
     });
     $('bgNote').hidden = !reducedMotion.matches;
-    document.querySelectorAll<HTMLElement>('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === getLang())));
+    const tm = themeMode();
+    document.querySelectorAll<HTMLElement>('[data-theme-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themeMode === tm)));
+    renderLangUi();
+  }
+  /** Everything that names the current language: the menu key, the Settings row, the
+   *  menu's current mark, the machine-translation note in About, the canonical link. */
+  function renderLangUi() {
+    const info = langInfo(getLang())!;
+    $('langBtn').setAttribute('aria-label', t('lang.button', { name: info.name }));
+    const name = $('langName');
+    name.textContent = info.name;
+    name.lang = info.tag;
+    document.querySelectorAll<HTMLElement>('#langList [data-lang]').forEach((a) => {
+      if (a.dataset.lang === getLang()) a.setAttribute('aria-current', 'true');
+      else a.removeAttribute('aria-current');
+    });
+    $('langMachine').hidden = getLang() === 'en' || getLang() === 'uk';
+    document.querySelector('link[rel="canonical"]')?.setAttribute('href', new URL(langPath(getLang()), location.origin).href);
   }
   reducedMotion.addEventListener('change', applySettings);
   setLang(getLang()); // labels for the rows built above
   applySettings();
 
-  function switchLang(l: Lang) {
+  /** Shows another language; `url` moves the address to its page (push: a new history entry). */
+  async function switchLang(l: Lang, url: 'push' | 'replace' | 'keep' = 'replace') {
+    await loadLang(l).catch(() => {});
     setLang(l);
+    if (url !== 'keep' && location.pathname !== langPath(getLang())) {
+      history[url === 'push' ? 'pushState' : 'replaceState'](history.state, '', langPath(getLang()) + location.search + location.hash);
+    }
     applySettings();
     renderSync(syncAvailable);
     if (mode === 'menu') renderMenu();
     if (sheetOpen === 'gallery') renderGallery();
     renderStats();
   }
-  document.querySelectorAll<HTMLElement>('[data-lang]').forEach((b) => b.addEventListener('click', () => {
-    const l = b.dataset.lang as Lang;
+  // The language menu is a list of real links (crawlable, and they work without the app);
+  // the app takes the click, saves the choice and switches in place.
+  document.querySelectorAll<HTMLAnchorElement>('#langList a[data-lang]').forEach((a) => a.addEventListener('click', (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    const l = a.dataset.lang;
+    if (!isLang(l)) return;
     click();
-    if (l === getLang()) return;
     progress.settings.lang = l;
     persist();
-    switchLang(l);
+    closeSheet();
+    if (l !== getLang()) void switchLang(l, 'push');
   }));
+  addEventListener('popstate', () => {
+    const l = langOfPath(location.pathname) ?? 'en';
+    if (l !== getLang()) void switchLang(l, 'keep');
+  });
+  document.querySelectorAll<HTMLElement>('[data-theme-mode]').forEach((b) => b.addEventListener('click', () => {
+    click();
+    setThemeMode(b.dataset.themeMode as ThemeMode);
+    applySettings();
+  }));
+  onTheme((light) => game.set_theme(light));
 
   // ---- sheets: Settings, Pause, Gallery ---------------------------------
   // One open at a time, over a scrim that swallows taps meant for the table behind.
   let sheetFrom: HTMLElement | null = null;
   const focusables = (el: HTMLElement) =>
     [...el.querySelectorAll<HTMLElement>('button:not(:disabled), input, a[href], [tabindex="0"]')].filter((e) => e.getClientRects().length > 0);
-  function openSheet(id: 'settings' | 'pause' | 'gallery' | 'stats') {
+  /** Language and About open from Settings as its sub-pages: closing one goes back there. */
+  let parent: { sheet: Sheet; from: HTMLElement | null; row: HTMLElement } | null = null;
+  function openSheet(id: Sheet) {
+    const opener = document.activeElement as HTMLElement | null;
+    const child = sheetOpen === 'settings' && (id === 'langs' || id === 'about');
+    const back = child ? { sheet: 'settings' as Sheet, from: sheetFrom, row: opener! } : null;
+    parent = null;
     closeSheet(false);
-    sheetFrom = document.activeElement as HTMLElement | null;
+    parent = back;
+    sheetFrom = opener;
     sheetOpen = id;
     $('scrim').hidden = false;
     const el = $(id);
@@ -1012,6 +1152,14 @@ async function main() {
     $(sheetOpen).hidden = true;
     $('scrim').hidden = true;
     sheetOpen = null;
+    const back = parent;
+    parent = null;
+    if (back && restoreFocus) {
+      openSheet(back.sheet);
+      sheetFrom = back.from;
+      back.row.focus({ preventScroll: true });
+      return;
+    }
     if (restoreFocus && sheetFrom?.isConnected && sheetFrom.offsetParent !== null) sheetFrom.focus({ preventScroll: true });
     sheetFrom = null;
   }
@@ -1081,6 +1229,13 @@ async function main() {
   // ---- start screen -----------------------------------------------------
   const on = (id: string, fn: () => void) => $(id).addEventListener('click', () => { click(); fn(); });
   on('settingsBtn', () => openSheet('settings'));
+  const showLangs = () => {
+    openSheet('langs');
+    $('langList').querySelector<HTMLElement>('[aria-current="true"]')?.scrollIntoView({ block: 'center' });
+  };
+  on('langBtn', showLangs);
+  on('langRow', showLangs);
+  on('aboutRow', () => openSheet('about'));
   const showStats = () => {
     openSheet('stats');
     void openStats($('statsBody'));
@@ -1184,7 +1339,7 @@ async function main() {
       section(t(STYLE_KEYS[g] ?? 'style.other'), entries.map((e) => {
         const thumb = e.files.thumb ?? e.files.webp1024 ?? e.files.webp2048;
         const key = `pack:${e.id}`;
-        return tile(e.title || t('pic.untitled'), menuPic.key === key, () => pick(key), `${e.base}${thumb}`, e.by ?? undefined);
+        return tile(picTitle(e.id, e.title) || t('pic.untitled'), menuPic.key === key, () => pick(key), `${e.base}${thumb}`, e.by ? t('gallery.by', { name: e.by }) : undefined);
       }));
     }
   }
@@ -1297,7 +1452,11 @@ async function main() {
   });
 
   // A day can roll over while the menu sits open.
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && mode === 'menu') renderMenu(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    game.redraw(); // the browser may have dropped the canvas while hidden
+    if (mode === 'menu') renderMenu();
+  });
 
   enterMenu();
 
@@ -1309,6 +1468,27 @@ async function main() {
   let lastT = performance.now();
   let frames = 0, acc = 0, worst = 0;
   let slowAvg = 16, slowFor = 0;
+  // Adaptive quality. Each step down is a trial: if frames do not get clearly shorter
+  // (a 30 Hz display or a battery saver, not a slow GPU), it is undone and adapting stops.
+  let trial: { undo: () => void; before: number; sum: number; n: number } | null = null;
+  let adaptDone = gfx.forced;
+  /** Frames in the current slow stretch: their plain mean is the "before" of a trial. */
+  let slowN = 0;
+  let drawnSeen = 0, drewLast = false;
+  /** The next cheaper setting, or null when there is none worth taking: pixels to 1x, then the tier, then below 1x. */
+  function stepDown(ft: number): (() => void) | null {
+    const d = dpr(), t0 = tier, cap0 = dprCap;
+    if (d > 1) dprCap = Math.max(1, d - 0.5);
+    else if (tier > 0) game.set_quality(--tier);
+    // Below 1x the picture goes soft: only when it is otherwise under ~25 fps.
+    else if (d > 0.5 && ft > 40) dprCap = d - 0.25;
+    else return null;
+    if (dprCap !== cap0) fit();
+    return () => {
+      if (tier !== t0) game.set_quality((tier = t0));
+      if (dprCap !== cap0) { dprCap = cap0; fit(); }
+    };
+  }
   const ring = $('ring') as unknown as SVGCircleElement;
   const comboEl = $('combo');
 
@@ -1316,21 +1496,52 @@ async function main() {
     const raw = now - lastT;
     const dt = Math.min(raw, 50);
     lastT = now;
-    // Adaptive resolution: sustained frames over ~24 ms drop the pixel ratio a step.
-    if (!document.hidden && raw < 250) {
-      slowAvg += (raw - slowAvg) * 0.05;
-      slowFor = slowAvg > 24 ? slowFor + raw : 0;
-      if (slowFor > 1500 && dprCap > 1) {
-        dprCap = Math.max(1, dprCap - 0.5);
-        slowFor = 0;
-        slowAvg = 16;
-        fit();
+    // Only frames that followed a real draw say anything about the GPU (still scenes
+    // are skipped); a long gap is a hitch or a hidden tab, capped so it cannot dominate.
+    if (!adaptDone && drewLast && !document.hidden && raw < 1000) {
+      const ft = Math.min(raw, 250);
+      if (trial) {
+        // Skip the first frames after a step (resized buffers, a new shadow map).
+        if (++trial.n > 4) trial.sum += ft;
+        if (trial.n >= 24) {
+          const after = trial.sum / (trial.n - 4);
+          const slow = trial.before >= 45;
+          if (after > trial.before * 0.88 && !slow) {
+            // No gain near 30 fps: a capped display, not a slow GPU. Put it back.
+            trial.undo();
+            adaptDone = true;
+          } else {
+            // Slower than any display cap: keep every saving, even a small one.
+            // Remembered for the next visit only on strong evidence; a milder case
+            // (which load jank can fake) is simply measured again.
+            if (slow) rememberGfx(tier, dprCap);
+            slowAvg = after;
+          }
+          trial = null;
+          slowFor = slowN = 0;
+        }
+      } else {
+        slowAvg += (ft - slowAvg) * 0.05;
+        if (slowAvg > 24) { slowFor += ft; slowN++; } else slowFor = slowN = 0;
+        if (slowFor > 1500) {
+          const before = slowFor / slowN;
+          const undo = stepDown(before);
+          if (undo) trial = { undo, before, sum: 0, n: 0 };
+          slowFor = slowN = 0;
+        }
       }
+    }
+    // The share picture: a clean frame (no confetti) read back at once; the frame below draws over it.
+    if (captureFor) {
+      game.render_clean();
+      captureNow();
     }
     const t0 = performance.now();
     game.frame(dt);
+    const drawn = game.frames_drawn();
+    drewLast = drawn !== drawnSeen;
+    drawnSeen = drawn;
     if (loadMs === undefined) loadMs = Math.min(120_000, Math.round(performance.now()));
-    if (captureFor) captureNow();
     drain();
 
     if (mode === 'play') {
@@ -1368,7 +1579,7 @@ async function main() {
       acc += dt;
       worst = Math.max(worst, performance.now() - t0);
       if (acc > 500) {
-        dbg.textContent = `${Math.round((frames * 1000) / acc)} fps, worst ${worst.toFixed(1)} ms, ${game.total()} pieces`;
+        dbg.textContent = `${Math.round((frames * 1000) / acc)} fps, worst ${worst.toFixed(1)} ms, ${game.total()} pieces, tier ${tier} (${gfx.why}), ${dpr()}x, avg ${slowAvg.toFixed(0)} ms${adaptDone ? ', settled' : ''}`;
         frames = 0;
         acc = 0;
         worst = 0;

@@ -92,7 +92,9 @@ export function statEvent(e: EventStat) {
 /** Fixed codes only (lower-case words joined by "-"); each sent once per page load. */
 export type ErrorCode =
   | 'webgl-unsupported' | 'webgl-context-lost' | 'wasm-init-failed' | 'wasm-panic'
-  | 'image-load-failed' | 'photo-decode-failed' | 'unhandled-error' | 'unhandled-rejection';
+  | 'image-load-failed' | 'photo-decode-failed' | 'unhandled-error' | 'unhandled-rejection'
+  // Pool submission refused or failed (the too-small check runs in the browser, so the server never sees it).
+  | 'pool-too-small' | 'pool-failed';
 
 export function statError(code: ErrorCode) {
   if (sentErrors.has(code)) return;

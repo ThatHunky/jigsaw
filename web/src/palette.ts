@@ -1,5 +1,5 @@
 // Loaded on demand (dynamic import from theme.ts): turns a picture's pixels into a Material 3
-// dark colour scheme. Kept out of the main bundle; the first paint uses the fallback scheme in
+// colour scheme, dark or light. Kept out of the main bundle; the first paint uses the fallback scheme in
 // style.css.
 //
 // Scheme: a deliberate hybrid on the 2025 (M3 Expressive) colour spec. Neutral, neutral-variant
@@ -27,18 +27,19 @@ const ROLES = {
   'on-surface': 'onSurface', 'on-surface-variant': 'onSurfaceVariant', outline: 'outline', 'outline-variant': 'outlineVariant',
   'inverse-surface': 'inverseSurface', 'inverse-on-surface': 'inverseOnSurface', 'inverse-primary': 'inversePrimary',
 } as const;
-/** Map ramp for the stats sheet: primary palette, dark to light, even tone steps. */
+/** Map ramp for the stats sheet, fewest to most: primary palette in even tone steps, from
+ *  close to the surface to far from it (dark to light on the dark theme, the reverse on light). */
 const RAMP_TONES = [34, 48, 62, 76, 90];
 
 export type Roles = Record<string, string>;
 
-export function schemeFor(source: number): Roles {
+export function schemeFor(source: number, isDark = true): Roles {
   const hct = Hct.fromInt(source);
-  const calm = new SchemeTonalSpot(hct, true, 0, '2025');
-  const vivid = new SchemeVibrant(hct, true, 0, '2025');
+  const calm = new SchemeTonalSpot(hct, isDark, 0, '2025');
+  const vivid = new SchemeVibrant(hct, isDark, 0, '2025');
   const p = vivid.primaryPalette, t = vivid.tertiaryPalette;
   const s = new DynamicScheme({
-    sourceColorHct: hct, variant: Variant.TONAL_SPOT, isDark: true, contrastLevel: 0, specVersion: '2025',
+    sourceColorHct: hct, variant: Variant.TONAL_SPOT, isDark, contrastLevel: 0, specVersion: '2025',
     primaryPalette: TonalPalette.fromHueAndChroma(p.hue, Math.min(p.chroma, 60, 26 + 1.4 * hct.chroma)),
     secondaryPalette: calm.secondaryPalette,
     tertiaryPalette: TonalPalette.fromHueAndChroma(t.hue, Math.min(t.chroma, 48, 26 + 1.1 * hct.chroma)),
@@ -47,7 +48,7 @@ export function schemeFor(source: number): Roles {
   const mdc = new MaterialDynamicColors();
   const out: Roles = {};
   for (const [css, fn] of Object.entries(ROLES)) out[`--md-sys-color-${css}`] = hexFromArgb(mdc[fn]().getArgb(s));
-  RAMP_TONES.forEach((t, i) => { out[`--st-ramp-${i}`] = hexFromArgb(s.primaryPalette.tone(t)); });
+  (isDark ? RAMP_TONES : [...RAMP_TONES].reverse()).forEach((t, i) => { out[`--st-ramp-${i}`] = hexFromArgb(s.primaryPalette.tone(t)); });
   return out;
 }
 

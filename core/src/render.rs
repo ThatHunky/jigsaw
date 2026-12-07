@@ -5,12 +5,44 @@ use crate::geom::VERT_FLOATS;
 use crate::particles::INST_FLOATS;
 use glam::{Mat4, Vec2, Vec3};
 use wasm_bindgen::prelude::*;
+use std::cell::RefCell;
+use std::collections::HashMap;
 use web_sys::{
     ImageBitmap, WebGl2RenderingContext as GL, WebGlBuffer, WebGlFramebuffer, WebGlProgram, WebGlTexture,
-    WebGlVertexArrayObject,
+    WebGlUniformLocation, WebGlVertexArrayObject,
 };
 
-const SHADOW_SIZE: i32 = 2048;
+/// What the renderer spends per frame; picked per device (see `Game::set_quality`).
+#[derive(Clone, Copy, PartialEq)]
+pub struct Quality {
+    pub shadow_size: i32,
+    /// 3x3 soft shadow taps; off = one hardware 2x2 compare.
+    pub soft: bool,
+    pub aniso: f32,
+}
+
+impl Quality {
+    pub fn level(q: u8) -> Quality {
+        match q {
+            0 => Quality { shadow_size: 1024, soft: false, aniso: 1.0 },
+            1 => Quality { shadow_size: 1024, soft: true, aniso: 4.0 },
+            _ => Quality { shadow_size: 2048, soft: true, aniso: 8.0 },
+        }
+    }
+}
+
+/// Everything a drawn frame depends on besides poses and particles; an equal
+/// key (and equal poses) means the picture on screen is already right.
+#[derive(Clone, Copy, PartialEq)]
+struct FrameKey {
+    vp: [f32; 16],
+    eye: [f32; 3],
+    size: (i32, i32),
+    sheen: f32,
+    time: f32,
+    theme: f32,
+    ghost: f32,
+}
 
 const PIECE_VS: &str = r#"#version 300 es
 precision highp float;
@@ -38,9 +70,12 @@ void main() {
 const SHADOW_FN: &str = r#"
 uniform highp sampler2DShadow uShadow;
 uniform float uTexel;
+uniform float uSoft;
 float shadowAt(vec4 lp, float bias) {
   vec3 p = lp.xyz / lp.w * 0.5 + 0.5;
   if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
+  // Low quality: a single hardware 2x2 compare.
+  if (uSoft < 0.5) return texture(uShadow, vec3(p.xy, p.z - bias));
   float s = 0.0;
   // 3x3 taps, each a hardware 2x2 compare: soft enough, cheap on phones.
   for (int x = -1; x <= 1; x++)
@@ -142,19 +177,29 @@ uniform vec2 uBoard;
 uniform vec2 uCenter;
 uniform float uRadius;
 uniform float uGhost;
+// 0 = dark table (the default), 1 = light table for the light theme.
+uniform float uTheme;
 out vec4 o;
 void main() {
   vec2 b = vW.xy;
   float d = length(b - uCenter) / uRadius;
-  vec3 felt = mix(vec3(0.030, 0.022, 0.080), vec3(0.0045, 0.0038, 0.012), smoothstep(0.15, 1.5, d));
+  bool light = uTheme > 0.5;
+  // Linear colours (encoded at the end). The light felt is a soft grey-lilac,
+  // mid enough that pale pieces still stand off it and their shadows read.
+  vec3 felt = light
+    ? mix(vec3(0.50, 0.48, 0.56), vec3(0.27, 0.26, 0.32), smoothstep(0.15, 1.5, d))
+    : mix(vec3(0.030, 0.022, 0.080), vec3(0.0045, 0.0038, 0.012), smoothstep(0.15, 1.5, d));
   float edge = min(min(b.x, uBoard.x - b.x), min(b.y, uBoard.y - b.y));
   float aa = fwidth(edge);
   float inside = smoothstep(-aa, aa, edge);
   vec2 uv = vec2(b.x / uBoard.x, 1.0 - b.y / uBoard.y);
   vec3 g = texture(uImg, clamp(uv, 0.0, 1.0)).rgb;
   float lum = dot(g, vec3(0.3, 0.59, 0.11));
-  vec3 board = mix(vec3(0.010, 0.008, 0.024), mix(vec3(lum), g, 0.35) * 0.55, uGhost);
-  board *= mix(0.55, 1.0, smoothstep(0.0, 0.25, edge));
+  // The board is a tray sunk into the felt: darker than the felt in both themes.
+  vec3 board = light
+    ? mix(vec3(0.20, 0.19, 0.25), mix(vec3(lum), g, 0.35) * 0.9, uGhost)
+    : mix(vec3(0.010, 0.008, 0.024), mix(vec3(lum), g, 0.35) * 0.55, uGhost);
+  board *= mix(light ? 0.72 : 0.55, 1.0, smoothstep(0.0, 0.25, edge));
   // Mood light in the picture's colours, kept off the board and its margin.
   vec2 q = (b - uCenter) / uRadius;
   vec3 glow = vec3(0.0);
@@ -162,13 +207,15 @@ void main() {
     vec2 e = q - vBlob[k];
     glow += vPal[k] * exp(-dot(e, e) * 2.6);
   }
-  float off = length(max(max(-b, b - uBoard), 0.0));
-  felt += glow * 0.035 * smoothstep(0.0, max(2.0, uRadius * 0.2), off);
+  float off = smoothstep(0.0, max(2.0, uRadius * 0.2), length(max(max(-b, b - uBoard), 0.0)));
+  // Dark: the glow adds light. Light: it tints the felt instead (adding to a
+  // light surface would only wash it out).
+  felt = light ? felt * mix(vec3(1.0), 0.72 + 0.34 * min(glow, vec3(1.2)), 0.55 * off) : felt + glow * 0.035 * off;
   vec3 col = mix(felt, board, inside);
   float rim = 1.0 - smoothstep(0.0, aa * 2.0 + 0.012, abs(edge));
-  col += vec3(0.42, 0.34, 0.75) * rim * 0.35;
+  col = light ? mix(col, vec3(0.10, 0.08, 0.22), rim * 0.55) : col + vec3(0.42, 0.34, 0.75) * rim * 0.35;
   float sh = shadowAt(vL, 0.0008);
-  col *= 0.30 + 0.70 * sh;
+  col *= (light ? 0.36 : 0.30) + (light ? 0.64 : 0.70) * sh;
   // Half-step dither: the soft dark gradients band on 8-bit phone screens.
   float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   o = vec4(pow(col, vec3(1.0 / 2.2)) + (n - 0.5) / 255.0, 1.0);
@@ -203,21 +250,27 @@ void main() {
 const PART_FS: &str = r#"#version 300 es
 precision mediump float;
 in vec2 vC; in vec4 vCol; in float vKind;
+uniform float uTheme;
 out vec4 o;
 void main() {
   float d = length(vC);
+  // On the light table the additive glows (sparks, motes) would vanish into the
+  // felt, so they are drawn over it instead, and the pale dust turns darker.
+  bool light = uTheme > 0.5;
   if (vKind < 0.5) {
     float a = 1.0 - smoothstep(0.0, 1.0, d); a *= a;
-    o = vec4(vCol.rgb * a * vCol.a * 1.8, 0.0);
+    o = light ? vec4(vCol.rgb * a * vCol.a, a * vCol.a * 0.85) : vec4(vCol.rgb * a * vCol.a * 1.8, 0.0);
   } else if (vKind < 1.5) {
     float a = (1.0 - smoothstep(0.2, 1.0, d)) * vCol.a;
-    o = vec4(vCol.rgb * a, a);
+    vec3 c = light ? vCol.rgb * 0.32 : vCol.rgb;
+    o = vec4(c * a, a);
   } else if (vKind < 2.5) {
     o = vec4(vCol.rgb * vCol.a, vCol.a);
   } else {
-    // Ambient mote: an out-of-focus disc, a touch brighter at its rim, added.
+    // Ambient mote: an out-of-focus disc, a touch brighter at its rim, added
+    // (dark) or laid over the felt as a soft warm fleck (light).
     float a = (1.0 - smoothstep(0.78, 1.0, d)) * (0.7 + 0.3 * smoothstep(0.3, 0.9, d));
-    o = vec4(vCol.rgb * a * vCol.a, 0.0);
+    o = light ? vec4(vec3(1.0, 0.97, 0.9) * a * vCol.a * 1.6, a * vCol.a * 1.2) : vec4(vCol.rgb * a * vCol.a, 0.0);
   }
 }"#;
 
@@ -240,8 +293,21 @@ pub struct Renderer {
     pose_rows: i32,
     shadow_tex: WebGlTexture,
     shadow_fb: WebGlFramebuffer,
+    quality: Quality,
+    /// Uniform locations, looked up once per program and name.
+    locs: RefCell<HashMap<(u8, &'static str), Option<WebGlUniformLocation>>>,
+    /// What the last drawn frame showed; `None` forces the next draw.
+    last_key: Option<FrameKey>,
+    last_poses: Vec<f32>,
+    last_parts: usize,
+    /// The shadow map matches `last_poses`.
+    shadow_ok: bool,
+    /// Frames actually drawn (debug overlay, tests).
+    pub drawn: u32,
     light_dir: Vec3,
     pub ghost: f32,
+    /// 0 = dark table, 1 = light table.
+    pub theme: f32,
     board: Vec2,
 }
 
@@ -266,12 +332,29 @@ fn program(gl: &GL, vs: &str, fs: &str) -> Result<WebGlProgram, JsValue> {
     Ok(p)
 }
 
+/// A depth texture of `size` square with hardware compare, attached to `fb`.
+fn shadow_texture(gl: &GL, fb: &WebGlFramebuffer, size: i32) -> Result<WebGlTexture, JsValue> {
+    let tex = gl.create_texture().ok_or("tex")?;
+    gl.bind_texture(GL::TEXTURE_2D, Some(&tex));
+    gl.tex_storage_2d(GL::TEXTURE_2D, 1, GL::DEPTH_COMPONENT24, size, size);
+    gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MIN_FILTER, GL::LINEAR as i32);
+    gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MAG_FILTER, GL::LINEAR as i32);
+    gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_S, GL::CLAMP_TO_EDGE as i32);
+    gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_T, GL::CLAMP_TO_EDGE as i32);
+    gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_COMPARE_MODE, GL::COMPARE_REF_TO_TEXTURE as i32);
+    gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_COMPARE_FUNC, GL::LEQUAL as i32);
+    gl.bind_framebuffer(GL::FRAMEBUFFER, Some(fb));
+    gl.framebuffer_texture_2d(GL::FRAMEBUFFER, GL::DEPTH_ATTACHMENT, GL::TEXTURE_2D, Some(&tex), 0);
+    gl.bind_framebuffer(GL::FRAMEBUFFER, None);
+    Ok(tex)
+}
+
 fn frag(body: &str) -> String {
     format!("#version 300 es\nprecision highp float;\nprecision highp sampler2D;\n{SHADOW_FN}\n{body}")
 }
 
 impl Renderer {
-    pub fn new(gl: GL) -> Result<Renderer, JsValue> {
+    pub fn new(gl: GL, quality: u8) -> Result<Renderer, JsValue> {
         let piece = program(&gl, PIECE_VS, &frag(PIECE_FS))?;
         let depth = program(&gl, PIECE_VS, DEPTH_FS)?;
         let table = program(&gl, TABLE_VS, &frag(TABLE_FS))?;
@@ -325,19 +408,9 @@ impl Renderer {
         gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MIN_FILTER, GL::NEAREST as i32);
         gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MAG_FILTER, GL::NEAREST as i32);
 
-        let shadow_tex = gl.create_texture().ok_or("tex")?;
-        gl.bind_texture(GL::TEXTURE_2D, Some(&shadow_tex));
-        gl.tex_storage_2d(GL::TEXTURE_2D, 1, GL::DEPTH_COMPONENT24, SHADOW_SIZE, SHADOW_SIZE);
-        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MIN_FILTER, GL::LINEAR as i32);
-        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MAG_FILTER, GL::LINEAR as i32);
-        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_S, GL::CLAMP_TO_EDGE as i32);
-        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_T, GL::CLAMP_TO_EDGE as i32);
-        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_COMPARE_MODE, GL::COMPARE_REF_TO_TEXTURE as i32);
-        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_COMPARE_FUNC, GL::LEQUAL as i32);
+        let quality = Quality::level(quality);
         let shadow_fb = gl.create_framebuffer().ok_or("fb")?;
-        gl.bind_framebuffer(GL::FRAMEBUFFER, Some(&shadow_fb));
-        gl.framebuffer_texture_2d(GL::FRAMEBUFFER, GL::DEPTH_ATTACHMENT, GL::TEXTURE_2D, Some(&shadow_tex), 0);
-        gl.bind_framebuffer(GL::FRAMEBUFFER, None);
+        let shadow_tex = shadow_texture(&gl, &shadow_fb, quality.shadow_size)?;
 
         Ok(Renderer {
             gl,
@@ -358,10 +431,52 @@ impl Renderer {
             pose_rows: 0,
             shadow_tex,
             shadow_fb,
+            quality,
+            locs: RefCell::new(HashMap::new()),
+            last_key: None,
+            last_poses: Vec::new(),
+            last_parts: 0,
+            shadow_ok: false,
+            drawn: 0,
             light_dir: Vec3::new(-0.42, 0.5, 1.0).normalize(),
             ghost: 0.22,
+            theme: 0.0,
             board: Vec2::ONE,
         })
+    }
+
+    /// Switches quality level at run time (MSAA is fixed with the context).
+    pub fn set_quality(&mut self, q: u8) {
+        let q = Quality::level(q);
+        if q == self.quality {
+            return;
+        }
+        if q.shadow_size != self.quality.shadow_size {
+            if let Ok(tex) = shadow_texture(&self.gl, &self.shadow_fb, q.shadow_size) {
+                self.gl.delete_texture(Some(&self.shadow_tex));
+                self.shadow_tex = tex;
+            } else {
+                return;
+            }
+        }
+        self.quality = q;
+        self.gl.bind_texture(GL::TEXTURE_2D, Some(&self.img_tex));
+        self.apply_aniso();
+        self.invalidate();
+    }
+
+    fn apply_aniso(&self) {
+        let gl = &self.gl;
+        if gl.get_extension("EXT_texture_filter_anisotropic").ok().flatten().is_some() {
+            gl.tex_parameterf(GL::TEXTURE_2D, 0x84FE, self.quality.aniso);
+        }
+    }
+
+    /// The next `render` draws even if nothing seems to have changed (the
+    /// canvas was resized or its buffer is about to be read back).
+    pub fn invalidate(&mut self) {
+        self.last_key = None;
+        self.shadow_ok = false;
     }
 
     pub fn max_texture_size(&self) -> i32 {
@@ -385,9 +500,8 @@ impl Renderer {
         gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MAG_FILTER, GL::LINEAR as i32);
         gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_S, GL::CLAMP_TO_EDGE as i32);
         gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_T, GL::CLAMP_TO_EDGE as i32);
-        if gl.get_extension("EXT_texture_filter_anisotropic").ok().flatten().is_some() {
-            gl.tex_parameterf(GL::TEXTURE_2D, 0x84FE, 8.0);
-        }
+        self.apply_aniso();
+        self.invalidate();
         Ok(())
     }
 
@@ -411,6 +525,9 @@ impl Renderer {
         );
         self.pose_rows = pieces as i32;
         self.board = board;
+        self.last_key = None;
+        self.shadow_ok = false;
+        self.last_poses.clear();
 
         // Table: a generous quad around the play area.
         let pad = (bmax - bmin).max_element() * 2.0 + 10.0;
@@ -431,15 +548,56 @@ impl Renderer {
         proj * view
     }
 
-    fn u(&self, p: &WebGlProgram, name: &str) -> Option<web_sys::WebGlUniformLocation> {
-        self.gl.get_uniform_location(p, name)
+    /// Behind the table (before a puzzle loads): the felt's edge tone, sRGB.
+    fn clear_rgb(&self) -> (f32, f32, f32) {
+        if self.theme > 0.5 { (0.56, 0.55, 0.60) } else { (0.055, 0.047, 0.114) }
+    }
+
+    fn u(&self, p: &WebGlProgram, name: &'static str) -> Option<WebGlUniformLocation> {
+        let id = if std::ptr::eq(p, &self.piece) {
+            0
+        } else if std::ptr::eq(p, &self.depth) {
+            1
+        } else if std::ptr::eq(p, &self.table) {
+            2
+        } else {
+            3
+        };
+        self.locs.borrow_mut().entry((id, name)).or_insert_with(|| self.gl.get_uniform_location(p, name)).clone()
     }
 
     /// `time` drives the background drift (held fixed when motion is off).
     pub fn render(&mut self, cam: &Camera, poses: &[f32], parts: &[f32], sheen: f32, time: f32) {
+        // A still scene is already on screen: skip the whole frame. With
+        // only the camera moving, the shadow map is still good.
+        let key = FrameKey {
+            vp: cam.vp.to_cols_array(),
+            eye: cam.eye.to_array(),
+            size: (cam.vw as i32, cam.vh as i32),
+            sheen,
+            time,
+            theme: self.theme,
+            ghost: self.ghost,
+        };
+        let same_poses = self.last_poses == poses;
+        if same_poses && parts.is_empty() && self.last_parts == 0 && self.last_key == Some(key) {
+            return;
+        }
+        let shadow_ok = self.shadow_ok && same_poses;
+        if !same_poses {
+            self.last_poses.clear();
+            self.last_poses.extend_from_slice(poses);
+        }
+        self.last_key = Some(key);
+        self.last_parts = parts.len();
+        self.shadow_ok = self.index_count != 0;
+        self.drawn = self.drawn.wrapping_add(1);
+        let size = self.quality.shadow_size;
+        let soft = if self.quality.soft { 1.0 } else { 0.0 };
         let gl = &self.gl;
         if self.index_count == 0 {
-            gl.clear_color(0.055, 0.047, 0.114, 1.0);
+            let (cr, cg, cb) = self.clear_rgb();
+            gl.clear_color(cr, cg, cb, 1.0);
             gl.clear(GL::COLOR_BUFFER_BIT);
             return;
         }
@@ -456,33 +614,36 @@ impl Renderer {
         gl.depth_func(GL::LEQUAL);
         gl.disable(GL::CULL_FACE);
 
-        // 1. Shadow map.
-        gl.bind_framebuffer(GL::FRAMEBUFFER, Some(&self.shadow_fb));
-        gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
-        gl.depth_mask(true);
-        gl.clear(GL::DEPTH_BUFFER_BIT);
-        gl.enable(GL::POLYGON_OFFSET_FILL);
-        gl.polygon_offset(2.0, 4.0);
-        gl.use_program(Some(&self.depth));
-        gl.active_texture(GL::TEXTURE2);
-        gl.bind_texture(GL::TEXTURE_2D, Some(&self.pose_tex));
-        gl.uniform1i(self.u(&self.depth, "uPose").as_ref(), 2);
-        gl.uniform_matrix4fv_with_f32_array(self.u(&self.depth, "uVP").as_ref(), false, &lvp.to_cols_array());
-        gl.uniform_matrix4fv_with_f32_array(self.u(&self.depth, "uLightVP").as_ref(), false, &lvp.to_cols_array());
-        gl.bind_vertex_array(Some(&self.piece_vao));
-        gl.draw_elements_with_i32(GL::TRIANGLES, self.index_count, GL::UNSIGNED_INT, 0);
-        gl.disable(GL::POLYGON_OFFSET_FILL);
+        // 1. Shadow map (kept from the last frame while no piece has moved).
+        if !shadow_ok {
+            gl.bind_framebuffer(GL::FRAMEBUFFER, Some(&self.shadow_fb));
+            gl.viewport(0, 0, size, size);
+            gl.depth_mask(true);
+            gl.clear(GL::DEPTH_BUFFER_BIT);
+            gl.enable(GL::POLYGON_OFFSET_FILL);
+            gl.polygon_offset(2.0, 4.0);
+            gl.use_program(Some(&self.depth));
+            gl.active_texture(GL::TEXTURE2);
+            gl.bind_texture(GL::TEXTURE_2D, Some(&self.pose_tex));
+            gl.uniform1i(self.u(&self.depth, "uPose").as_ref(), 2);
+            gl.uniform_matrix4fv_with_f32_array(self.u(&self.depth, "uVP").as_ref(), false, &lvp.to_cols_array());
+            gl.uniform_matrix4fv_with_f32_array(self.u(&self.depth, "uLightVP").as_ref(), false, &lvp.to_cols_array());
+            gl.bind_vertex_array(Some(&self.piece_vao));
+            gl.draw_elements_with_i32(GL::TRIANGLES, self.index_count, GL::UNSIGNED_INT, 0);
+            gl.disable(GL::POLYGON_OFFSET_FILL);
+        }
 
         // 2. Main pass.
         gl.bind_framebuffer(GL::FRAMEBUFFER, None);
         gl.viewport(0, 0, cam.vw as i32, cam.vh as i32);
-        gl.clear_color(0.055, 0.047, 0.114, 1.0);
+        let (cr, cg, cb) = self.clear_rgb();
+        gl.clear_color(cr, cg, cb, 1.0);
         gl.clear(GL::COLOR_BUFFER_BIT | GL::DEPTH_BUFFER_BIT);
         gl.active_texture(GL::TEXTURE0);
         gl.bind_texture(GL::TEXTURE_2D, Some(&self.img_tex));
         gl.active_texture(GL::TEXTURE1);
         gl.bind_texture(GL::TEXTURE_2D, Some(&self.shadow_tex));
-        let texel = 1.0 / SHADOW_SIZE as f32;
+        let texel = 1.0 / size as f32;
         let vp = cam.vp.to_cols_array();
         let lvpa = lvp.to_cols_array();
 
@@ -494,11 +655,13 @@ impl Renderer {
         gl.uniform1i(self.u(t, "uImg").as_ref(), 0);
         gl.uniform1i(self.u(t, "uShadow").as_ref(), 1);
         gl.uniform1f(self.u(t, "uTexel").as_ref(), texel);
+        gl.uniform1f(self.u(t, "uSoft").as_ref(), soft);
         gl.uniform2f(self.u(t, "uBoard").as_ref(), self.board.x, self.board.y);
         let c = (cam.bmin + cam.bmax) * 0.5;
         gl.uniform2f(self.u(t, "uCenter").as_ref(), c.x, c.y);
         gl.uniform1f(self.u(t, "uRadius").as_ref(), (cam.bmax - cam.bmin).length() * 0.5);
         gl.uniform1f(self.u(t, "uGhost").as_ref(), self.ghost);
+        gl.uniform1f(self.u(t, "uTheme").as_ref(), self.theme);
         gl.uniform1f(self.u(t, "uTime").as_ref(), time);
         gl.bind_vertex_array(Some(&self.table_vao));
         gl.draw_arrays(GL::TRIANGLES, 0, 6);
@@ -512,6 +675,7 @@ impl Renderer {
         gl.uniform1i(self.u(p, "uShadow").as_ref(), 1);
         gl.uniform1i(self.u(p, "uPose").as_ref(), 2);
         gl.uniform1f(self.u(p, "uTexel").as_ref(), texel);
+        gl.uniform1f(self.u(p, "uSoft").as_ref(), soft);
         gl.uniform3f(self.u(p, "uEye").as_ref(), cam.eye.x, cam.eye.y, cam.eye.z);
         gl.uniform3f(self.u(p, "uLight").as_ref(), self.light_dir.x, self.light_dir.y, self.light_dir.z);
         gl.uniform1f(self.u(p, "uSheen").as_ref(), sheen);
@@ -524,6 +688,7 @@ impl Renderer {
             let pp = &self.part;
             gl.use_program(Some(pp));
             gl.uniform_matrix4fv_with_f32_array(self.u(pp, "uVP").as_ref(), false, &vp);
+            gl.uniform1f(self.u(pp, "uTheme").as_ref(), self.theme);
             let right = cam.view.row(0).truncate();
             let up = cam.view.row(1).truncate();
             gl.uniform3f(self.u(pp, "uRight").as_ref(), right.x, right.y, right.z);

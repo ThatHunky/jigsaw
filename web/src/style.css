@@ -1,6 +1,8 @@
 /* Jigsaw, Material 3 Expressive. Every colour is a Material colour role: the scheme is taken
    from the picture on the table (theme.ts → palette.ts) and the dusk-violet fallback below is
-   what the first paint uses. Dark theme only: the interface floats over a dark 3D table. */
+   what the first paint uses. Dark by default (the interface floats over a dark 3D table);
+   light when the player picks it in Settings ([data-theme="light"] on <html>, set before
+   first paint by public/theme-init.js; the engine switches the table to a light felt). */
 
 @import "./fonts.css";
 
@@ -95,6 +97,46 @@
 }
 .md-shape-cookie9 { clip-path: var(--md-shape-cookie9); }
 
+/* ---- generated: light fallback scheme (same seed, isDark false) ---- */
+:root[data-theme="light"] {
+  --md-sys-color-primary: #5c4dc1;
+  --md-sys-color-on-primary: #fcf7ff;
+  --md-sys-color-primary-container: #8f80f8;
+  --md-sys-color-on-primary-container: #0c0042;
+  --md-sys-color-secondary: #605c72;
+  --md-sys-color-on-secondary: #fcf7ff;
+  --md-sys-color-secondary-container: #e5dff9;
+  --md-sys-color-on-secondary-container: #524f64;
+  --md-sys-color-tertiary: #96416b;
+  --md-sys-color-on-tertiary: #fff7f8;
+  --md-sys-color-tertiary-container: #fd96c4;
+  --md-sys-color-on-tertiary-container: #621640;
+  --md-sys-color-error: #a8364b;
+  --md-sys-color-on-error: #fff7f7;
+  --md-sys-color-error-container: #f97386;
+  --md-sys-color-on-error-container: #6e0523;
+  --md-sys-color-surface: #fcf8fe;
+  --md-sys-color-surface-dim: #ddd8e4;
+  --md-sys-color-surface-bright: #fcf8fe;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container-low: #f7f2fa;
+  --md-sys-color-surface-container: #f1ecf6;
+  --md-sys-color-surface-container-high: #ebe6f1;
+  --md-sys-color-surface-container-highest: #e5e0ed;
+  --md-sys-color-on-surface: #33313a;
+  --md-sys-color-on-surface-variant: #605e68;
+  --md-sys-color-outline: #7c7984;
+  --md-sys-color-outline-variant: #b4b0bc;
+  --md-sys-color-inverse-surface: #0e0e12;
+  --md-sys-color-inverse-on-surface: #9f9ca2;
+  --md-sys-color-inverse-primary: #8f80f8;
+  --st-ramp-0: #e5deff;
+  --st-ramp-1: #bcb2ff;
+  --st-ramp-2: #9486fd;
+  --st-ramp-3: #7061d6;
+  --st-ramp-4: #4d3cb1;
+}
+
 
 :root {
   transition-duration: 700ms;
@@ -136,10 +178,17 @@
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --felt: #0e0c1d; /* the table, drawn by the engine */
+  --scrim-halo: rgb(0 0 0 / 0.45);
   font-family: var(--md-font);
   font-size: 16px;
   color: var(--md-sys-color-on-surface);
 }
+/* Japanese, Korean, Chinese: the system's own CJK face for the characters Roboto Flex lacks
+   (Latin letters and digits stay in Roboto Flex). font-stretch never widens these: browsers
+   do not synthesise width, so the wordmark and numerals stay the font's true shapes. */
+:root:lang(ja) { --md-font: "Roboto Flex", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic UI", Meiryo, system-ui, sans-serif; }
+:root:lang(ko) { --md-font: "Roboto Flex", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", system-ui, sans-serif; }
+:root:lang(zh-Hans) { --md-font: "Roboto Flex", "PingFang SC", "Noto Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif; }
 @supports (transition-timing-function: linear(0, 1)) {
   :root {
     --md-spatial-fast: linear(0, 0.069, 0.214, 0.4, 0.58, 0.747, 0.881, 0.977, 1.042, 1.078, 1.092, 1.091, 1.08, 1.063, 1.046, 1.03, 1.016, 1.006, 0.998, 0.994, 0.992, 0.991, 0.992, 0.993, 0.995, 0.997, 0.998, 0.999, 1);
@@ -427,6 +476,8 @@ svg { flex: none; }
    edge in the picture's own primary. */
 #wordmark {
   margin: 4px 0 0;
+  min-width: 0;
+  white-space: nowrap;
   font-weight: 900;
   font-stretch: 151%;
   font-size: clamp(36px, 11vw, 60px);
@@ -474,8 +525,11 @@ svg { flex: none; }
   font-stretch: 112%;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
+/* Long titles (set by fitTitle in main.ts): narrower, then smaller, then two lines. */
+.pic-title.tight { font-stretch: 90%; font-size: 20px; }
+.pic-title.tighter { font-stretch: 78%; font-size: 18px; letter-spacing: -0.01em; }
+.pic-title.wrap { white-space: normal; font-stretch: 84%; font-size: 17px; line-height: 21px; text-wrap: balance; }
 
 /* Piece count: − 48 + */
 .stepper { display: flex; align-items: center; padding-left: 12px; }
@@ -663,7 +717,7 @@ svg { flex: none; }
   font-stretch: 130%;
   font-size: 28px;
   color: var(--md-sys-color-tertiary);
-  text-shadow: 0 2px 0 rgb(0 0 0 / 0.45), 0 0 16px rgb(0 0 0 / 0.5);
+  text-shadow: 0 2px 0 var(--scrim-halo), 0 0 16px var(--scrim-halo);
   white-space: nowrap;
   animation: pop 1s var(--md-effects-slow) forwards;
 }
@@ -681,9 +735,11 @@ svg { flex: none; }
 #banner {
   top: calc(var(--safe-top) + 88px);
   font-weight: 600;
-  white-space: nowrap;
+  text-wrap: balance;
   animation: banner 2.2s linear forwards;
 }
+/* A sentence of explanation (e.g. why a photo was refused) stays up long enough to read. */
+#banner.long { animation-duration: 5s; }
 @keyframes banner {
   0% { opacity: 0; transform: translateY(calc(var(--md-travel) * -16px)) scale(calc(1 - var(--md-travel) * 0.1)); animation-timing-function: cubic-bezier(0.38, 1.21, 0.22, 1); }
   14% { opacity: 1; transform: none; }
@@ -846,9 +902,42 @@ svg { flex: none; }
 .sheet p.note { margin: 8px 4px 0; font-size: 14px; line-height: 20px; }
 #pause h2 { margin-bottom: 4px; }
 
-.lang-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-top: 20px; padding-left: 4px; font-size: 16px; font-weight: 500; }
-.lang-row > span { flex: 1; }
-.lang-row .cbg { flex: 0 1 auto; }
+.seg-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-top: 20px; padding-left: 4px; font-size: 16px; font-weight: 500; }
+.seg-row > span { flex: 1; }
+.seg-row .cbg { flex: 0 1 auto; }
+.seg-row .cbg button { padding: 0 14px; }
+.toggle > svg:last-child:not(.switch) { flex: none; }
+
+/* Language menu: one row per language page (a real link), the current one marked. */
+.lang-list { list-style: none; margin: 4px 0 0; padding: 0; }
+.lang-list > li { display: grid; }
+.lang-list > li:first-child > a { border-top-left-radius: var(--md-shape-li); border-top-right-radius: var(--md-shape-li); }
+.lang-list > li:last-child > a { border-bottom-left-radius: var(--md-shape-li); border-bottom-right-radius: var(--md-shape-li); }
+.lang-list a { text-decoration: none; }
+.lang-list a > span { flex: 1; }
+.lang-list a > svg { opacity: 0; color: var(--md-sys-color-primary); }
+.lang-list a[aria-current="true"] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-weight: 700; }
+.lang-list a[aria-current="true"] > svg { opacity: 1; color: inherit; }
+
+/* About: plain reading text, links in the primary colour. */
+.about p, .about li, .about dd { color: var(--md-sys-color-on-surface-variant); }
+.about .lead { color: var(--md-sys-color-on-surface); font-size: 18px; line-height: 26px; text-wrap: pretty; }
+.about p + p { margin-top: 10px; }
+.about a { color: var(--md-sys-color-primary); font-weight: 600; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.about a:focus-visible { outline-offset: 2px; border-radius: 4px; }
+.about ul { margin: 0; padding: 0 0 0 20px; display: grid; gap: 6px; font-size: 16px; line-height: 24px; }
+.about ul.credits { list-style: none; padding: 0; margin-top: 12px; font-size: 14px; line-height: 20px; }
+.about ul.credits small { font-size: 12px; color: var(--md-sys-color-outline); }
+.links-list { display: grid; gap: 2px; margin: 20px 0 0; }
+.links-list > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; min-height: 56px; align-content: center; padding: 8px 16px; background: var(--md-sys-color-surface-container-highest); }
+.links-list > div:first-child { border-radius: var(--md-shape-li) var(--md-shape-li) 4px 4px; }
+.links-list > div:last-child { border-radius: 4px 4px var(--md-shape-li) var(--md-shape-li); }
+.links-list dt { font-weight: 500; color: var(--md-sys-color-on-surface); }
+.links-list dd { margin: 0; }
+.links-list a { display: inline-block; padding: 12px 0; margin: -12px 0; }
+
+/* Without JavaScript the game cannot start: say so plainly, on the table colour. */
+.noscript { position: fixed; inset: auto 16px 50% 16px; margin: 0 auto; max-width: 420px; padding: 20px 24px; border-radius: var(--md-shape-xl); background: #1a191f; color: #e8e3f0; font: 500 16px/24px system-ui, sans-serif; text-align: center; }
 .sync { margin: 16px 0 0; text-align: center; font-size: 14px; line-height: 20px; text-wrap: balance; }
 .sync .btn.text { min-height: 40px; vertical-align: middle; }
 
@@ -898,7 +987,9 @@ svg { flex: none; }
 .tile-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .tile-img svg { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .tile[aria-current="true"] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); box-shadow: inset 0 0 0 2px var(--md-sys-color-primary); }
-.tile-name { padding: 0 6px; font-size: 13px; line-height: 18px; font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* Titles never clip: the narrower width axis fits long single words (German, Polish, Ukrainian
+   compounds) in the tile; a word that still does not fit breaks rather than being cut. */
+.tile-name { padding: 0 6px; font-size: 13px; line-height: 17px; font-weight: 600; font-stretch: 84%; letter-spacing: -0.005em; overflow-wrap: break-word; hyphens: auto; text-wrap: balance; }
 .tile small { padding: 0 6px; margin-top: -4px; font-size: 12px; line-height: 16px; color: var(--md-sys-color-on-surface-variant); }
 .tile[aria-current="true"] small { color: inherit; }
 
@@ -972,3 +1063,29 @@ svg { flex: none; }
   font-size: 18px;
   line-height: 1.5;
 }
+
+/* ===================== light theme ===================== */
+/* Colour roles come from the light scheme (above, and palette.ts for the picture); these are
+   the few things that are not roles: the felt behind the canvas, the wordmark's extrusion and
+   the halo that lifts combo pops off the table. */
+:root[data-theme="light"] {
+  --felt: #a9a6b4;
+  --scrim-halo: rgb(255 255 255 / 0.7);
+  --md-elev-1: 0 1px 2px rgb(30 20 60 / 0.22), 0 1px 3px 1px rgb(30 20 60 / 0.1);
+  --md-elev-2: 0 1px 2px rgb(30 20 60 / 0.22), 0 2px 6px 2px rgb(30 20 60 / 0.1);
+  --md-elev-3: 0 1px 3px rgb(30 20 60 / 0.22), 0 4px 8px 3px rgb(30 20 60 / 0.1);
+}
+:root[data-theme="light"] #wordmark {
+  color: var(--md-sys-color-on-surface);
+  text-shadow:
+    0 1px 0 var(--md-sys-color-primary),
+    0 2px 0 color-mix(in srgb, var(--md-sys-color-primary) 85%, #000),
+    0 3px 0 color-mix(in srgb, var(--md-sys-color-primary) 70%, #000),
+    0 4px 0 color-mix(in srgb, var(--md-sys-color-primary) 55%, #000),
+    0 12px 18px rgb(30 20 60 / 0.3);
+}
+/* A long name (Quebra-cabeça, ジグソーパズル) stays on one line: fitWordmark in main.ts narrows
+   the width axis first, then the size. */
+#wordmark.w1 { font-stretch: 125%; }
+#wordmark.w2 { font-stretch: 100%; }
+#wordmark.wrap { white-space: normal; }

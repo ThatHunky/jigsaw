@@ -68,7 +68,7 @@ Same origin only. If an `Origin` header is present, it must be listed in `ALLOWE
 
 | Field | Required | Rules |
 |---|---|---|
-| `image` | yes | A still JPEG, WebP, PNG or AVIF, **4:3** (±3%), **800–2048 px wide**. The body is at most 8 MB. Larger images are downscaled; animated images are rejected. |
+| `image` | yes | A still JPEG, WebP, PNG or AVIF, **4:3** (±3%), **640–2048 px wide**. The body is at most 8 MB. Larger images are downscaled; animated images are rejected. |
 | `consent` | yes | `yes` (`true`, `on` and `1` also work). |
 | `nickname` | no | Up to 32 characters. Control and invisible characters are removed and whitespace is collapsed. Cyrillic and emoji are kept. |
 | `title` | no | Up to 60 characters, cleaned the same way. Defaults to "Community photo". |
@@ -334,8 +334,8 @@ Send once when a puzzle is finished: free play every time, the daily only the fi
 | Field | Type | Required | Rule |
 |---|---|---|---|
 | `kind` | `"daily"` \| `"free"` | yes | |
-| `pieces` | integer | yes | One of 24, 35, 48, 70, 100, 150, 216. |
-| `secs` | number | yes | Play time in seconds, ≥ `ceil(pieces × 0.5)` (24 → 12, 216 → 108) and ≤ 172 800 (48 h). Rounded to whole seconds. |
+| `pieces` | integer | yes | One of 24, 35, 48, 70, 100, 150, 216, 300, 400, 500. |
+| `secs` | number | yes | Play time in seconds, ≥ `ceil(pieces × 0.5)` (24 → 12, 216 → 108, 500 → 250) and ≤ 172 800 (48 h). Rounded to whole seconds. |
 | `combo` | integer | no (0) | Best combo, 0 … `pieces`. |
 | `picture` | string | no | The picture key: `pack:<id>` or `<id>` for pack and community pictures (`lofi-canal-dusk`, `c261205-ab2cdefg`), `photo` for the player's own photo, `scene` / `scene:<n>` for a generated scene. Anything else is stored as unknown (not an error). Never send a file name or title. |
 | `day` | string | for `daily` | The daily's date, `YYYY-MM-DD`, as the game computes it (`dateKey()`, the player's local date). Must be within one day of the server's UTC date, and `pieces` must equal that date's daily size (the `WEEK` table in `web/src/daily.ts`, copied in `src/stats.mjs`). Ignored for `free`. |
@@ -358,7 +358,7 @@ Send once when a puzzle is finished: free play every time, the daily only the fi
 | `start` | A new puzzle begins (not when a saved one is restored). | `kind` (`daily`\|`free`), `pieces` (one of the sizes). Both required. |
 | `abandon` | The player leaves an unfinished puzzle for another one or the menu. | `kind`, `pieces` (required), `secs` (optional, 0–172 800). |
 | `perf` | Once per puzzle, at the solve or after about 20 s of play. | `pieces` (required), `ftAvg` (required, mean frame time ms, 0.1–1000), `ftP95` (required, 95th percentile ms, 0.1–2000), `dpr` (optional, 0.25–8, kept to 0.25), `loadMs` (optional, ms from navigation start to the first rendered frame, i.e. wasm + first frame, 0–120 000), `renderer` (optional string: `UNMASKED_RENDERER_WEBGL` if available, else `RENDERER`; stored only as a family such as `adreno-6xx`, `mali-g7x`, `apple`, `intel`, `nvidia`, `amd`, `powervr`, `swiftshader`, `software`, `masked`, `other`), `safe` (boolean, `?gl=safe` in use). |
-| `error` | Once per error class per page load. | `code` (required): lower-case words joined by `-`, at most 6 words and 40 chars. Use a fixed list, e.g. `webgl-unsupported`, `webgl-context-lost`, `wasm-init-failed`, `wasm-panic`, `image-load-failed`, `photo-decode-failed`, `storage-failed`, `sync-failed`, `sw-failed`, `unhandled-error`. Messages, stacks and URLs are rejected. |
+| `error` | Once per error class per page load. | `code` (required): lower-case words joined by `-`, at most 6 words and 40 chars. Use a fixed list, e.g. `webgl-unsupported`, `webgl-context-lost`, `wasm-init-failed`, `wasm-panic`, `image-load-failed`, `photo-decode-failed`, `pool-too-small`, `pool-failed`, `storage-failed`, `sync-failed`, `sw-failed`, `unhandled-error`. Messages, stacks and URLs are rejected. |
 
 Every event may carry `client`. Completion rate in `/stats` is solves ÷ `start` events, so send `start` for every puzzle you later report as a solve.
 
