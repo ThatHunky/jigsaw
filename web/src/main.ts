@@ -721,7 +721,9 @@ async function main() {
 
   // ---- results --------------------------------------------------------
   type Result = {
-    secs: number; combo: number; n: number; best: boolean;
+    /** n: pieces actually cut (keys the bests); size: the size picked, which is what the
+     *  player is told (the cut only gets close to it, e.g. 100 on 4:3 is 12×8 = 96). */
+    secs: number; combo: number; n: number; size: number; best: boolean;
     kind: Kind; day: string; streak: number;
   };
   let last: Result | null = null;
@@ -753,12 +755,14 @@ async function main() {
     }
     persist();
     return {
-      secs, combo, n, best: best && prev !== undefined,
+      secs, combo, n, size: playPieces, best: best && prev !== undefined,
       kind: playKind, day: playDay, streak: streak(progress.daily, playDay),
     };
   }
 
   const isDaily = (r: Result) => r.kind !== 'free';
+  /** The combo as shown: never more than the size the player is told (a 24 cut 5×5 can run ×25). */
+  const shownCombo = (r: Result) => Math.min(r.combo, r.size);
   /** The size after the one just played (stays at the largest). */
   const nextSizeIdx = () => {
     const i = SIZES.indexOf(playPieces);
@@ -775,7 +779,7 @@ async function main() {
     $('doneTitle').replaceChildren(before, time, after);
     const extra = $('doneExtra');
     if (isDaily(r)) {
-      $('doneSummary').textContent = t('done.daily', { num: dayNumber(r.day), n: r.n, combo: r.combo });
+      $('doneSummary').textContent = t('done.daily', { num: dayNumber(r.day), n: r.size, combo: shownCombo(r) });
       extra.hidden = false;
       extra.textContent = t('done.streak', { d: r.streak });
       // Daily: sharing is the next step; the menu is the way out.
@@ -783,7 +787,7 @@ async function main() {
       $('again').textContent = t('done.menu');
       $('share').hidden = true;
     } else {
-      $('doneSummary').textContent = t('done.summary', { n: r.n, combo: r.combo });
+      $('doneSummary').textContent = t('done.summary', { n: r.size, combo: shownCombo(r) });
       extra.hidden = !r.best;
       extra.textContent = r.best ? t('done.best') : '';
       $('next').textContent = t('done.next', { n: SIZES[nextSizeIdx()] });
@@ -901,20 +905,20 @@ async function main() {
     void composeShare(board, {
       heading: isDaily(r) ? t('menu.daily', { num: dayNumber(r.day) }) : t('title'),
       time: fmt(r.secs),
-      stats: t('share.stats', { n: r.n, combo: r.combo }),
+      stats: t('share.stats', { n: r.size, combo: shownCombo(r) }),
       extra: isDaily(r) ? t('menu.streak', { d: r.streak }) + '.' : undefined,
       footer: location.host,
     })
       .then((blob) => {
-        if (last === r) shareFile = new File([blob], `jigsaw-${isDaily(r) ? dayNumber(r.day) : r.n}.jpg`, { type: 'image/jpeg' });
+        if (last === r) shareFile = new File([blob], `jigsaw-${isDaily(r) ? dayNumber(r.day) : r.size}.jpg`, { type: 'image/jpeg' });
       })
       .catch((e) => console.error(e));
   }
 
   function shareText(r: Result) {
     return isDaily(r)
-      ? t('done.dailyShareText', { num: dayNumber(r.day), time: fmt(r.secs), combo: r.combo, d: r.streak })
-      : t('done.shareText', { n: r.n, time: fmt(r.secs), combo: r.combo });
+      ? t('done.dailyShareText', { num: dayNumber(r.day), time: fmt(r.secs), combo: shownCombo(r), d: r.streak })
+      : t('done.shareText', { n: r.size, time: fmt(r.secs), combo: shownCombo(r) });
   }
 
   async function share() {
