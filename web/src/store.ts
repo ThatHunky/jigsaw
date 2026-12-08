@@ -55,7 +55,12 @@ const PHOTO_KEY = 'jigsaw.photo.v1';
 
 function fresh(): Progress {
   // Carry over settings from the first public build.
-  const old = JSON.parse(localStorage.getItem('jigsaw.settings') ?? '{}');
+  let old: { level?: number; sound?: boolean; haptics?: boolean } = {};
+  try {
+    old = JSON.parse(localStorage.getItem('jigsaw.settings') ?? '{}') ?? {};
+  } catch {
+    /* corrupt legacy entry: defaults */
+  }
   return {
     v: 1,
     updatedAt: Date.now(),
@@ -95,6 +100,7 @@ export function savedPlaced(c: Current): [number, number] | null {
   const s = decodeState(c.state);
   if (!s || s.length < 4) return null;
   const n = s[1];
+  if (!Number.isInteger(n) || n < 1 || n > s.length - 4) return null;
   let placed = 0;
   for (let i = 0; i < n; i++) if (s[4 + i] === 0) placed++;
   return [placed, n];

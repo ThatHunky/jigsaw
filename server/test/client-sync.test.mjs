@@ -171,6 +171,29 @@ test('picture hint, background and stats settings round-trip through sendable() 
   assert.equal((await mD.pull()).settings.ghostDaily, true);
 });
 
+test('a push overtaken by a local save is dropped and leaves the first-sync state alone', async () => {
+  const initData = signInitData({ user: JSON.stringify({ id: 93, first_name: 'T' }), auth_date: String(Math.floor(Date.now() / 1000)) }, TOKEN);
+  const F = device('F', `#tgWebAppData=${encodeURIComponent(initData)}`);
+  const G = device('G', `#tgWebAppData=${encodeURIComponent(initData)}`);
+  const base = { v: 1, unlocked: 0, solved: 0, bests: {}, tutorial: 0, current: null, daily: {}, dailyRun: null };
+  // The account already has a copy (from F), with its own size.
+  dev = F;
+  const mF = await import(`${ROOT}/web/src/sync.ts?F`);
+  assert.equal((await mF.initSync()).user.id, 93);
+  await mF.push({ ...base, updatedAt: Date.now(), size: 4, settings: { sound: true, haptics: true } });
+  // G logs in; its first push is overtaken by a local save, so the caller drops it.
+  dev = G;
+  const mG = await import(`${ROOT}/web/src/sync.ts?G`);
+  assert.equal((await mG.initSync()).user.id, 93);
+  const local = { ...base, updatedAt: Date.now() + 5, size: 1, settings: { sound: true, haptics: true }, daily: { '2026-12-08': 60 } };
+  const dropped = await mG.push(local, () => false);
+  assert.equal(dropped, local, 'the stale result is not handed back');
+  // The retry is still a first sync: the account copy decides size, and the new solve merges in.
+  const merged = await mG.push(local);
+  assert.equal(merged.size, 4);
+  assert.equal(merged.daily['2026-12-08'], 60);
+});
+
 test.after(async () => {
   await app.stop();
   sync.close();

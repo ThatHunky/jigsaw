@@ -226,8 +226,10 @@ export async function pull(): Promise<Progress | null> {
 /**
  * Sends local progress and returns the merged document. Apply it locally and save it.
  * When logged out or offline, or if the server rejects the push, it returns `p` unchanged.
+ * `stillCurrent` is asked when the reply arrives: false (the caller saved something during the
+ * request) returns `p` too, and leaves the bookkeeping as it was so the next push redoes it.
  */
-export async function push(p: Progress): Promise<Progress> {
+export async function push(p: Progress, stillCurrent: () => boolean = () => true): Promise<Progress> {
   if (!user) return p;
   const me = user.id;
   const mark = readMark();
@@ -260,7 +262,7 @@ export async function push(p: Progress): Promise<Progress> {
   });
   if (r.status === 401) user = null;
   const merged = r.status === 200 ? r.body?.progress : null;
-  if (!merged || user?.id !== me) return p;
+  if (!merged || user?.id !== me || !stillCurrent()) return p;
 
   let out = merged;
   // A photo puzzle exists only on this device, so sync never replaces it. Any newer puzzle from

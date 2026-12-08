@@ -299,7 +299,12 @@ async function main() {
   async function pushNow() {
     clearTimeout(pushTimer);
     if (!syncUser) return;
-    applyMerged(await push(progress));
+    // A local save during the request (a solve, a best, a snapshot) is not in the merged copy:
+    // applying it would erase that save. Drop the stale result; the save's own push follows.
+    const sentAt = progress.updatedAt;
+    const merged = await push(progress, () => progress.updatedAt === sentAt);
+    if (progress.updatedAt !== sentAt) return persist();
+    applyMerged(merged);
   }
   function applyMerged(merged: Progress) {
     if (merged === progress) return;
@@ -963,8 +968,17 @@ async function main() {
     return [e.clientX - r.left, e.clientY - r.top] as const;
   };
   let downAt = { x: 0, y: 0, t: 0 };
+  /** Pointers the engine believes are down. One whose up never arrived (a system gesture, an
+   *  app switch) would otherwise stay forever and stop every later touch from picking. */
+  const down = new Set<number>();
+  const release = (id: number) => {
+    if (down.delete(id)) game.pointer_up(id);
+  };
   canvas.addEventListener('pointerdown', (e) => {
     unlockAudio();
+    // The primary pointer starts a new gesture: nothing else of it can still be down.
+    if (e.isPrimary) for (const id of [...down]) if (id !== e.pointerId) release(id);
+    down.add(e.pointerId);
     canvas.setPointerCapture(e.pointerId);
     const [x, y] = pos(e);
     downAt = { x, y, t: performance.now() };
@@ -979,6 +993,7 @@ async function main() {
     game.pointer_move(e.pointerId, x, y);
   });
   canvas.addEventListener('pointerup', (e) => {
+    down.delete(e.pointerId);
     game.pointer_up(e.pointerId);
     // In the menu, a quick tap on the table sends the last piece home.
     const [x, y] = pos(e);
@@ -987,7 +1002,12 @@ async function main() {
     }
     drain();
   });
-  canvas.addEventListener('pointercancel', (e) => { game.pointer_up(e.pointerId); drain(); });
+  canvas.addEventListener('pointercancel', (e) => { down.delete(e.pointerId); game.pointer_up(e.pointerId); drain(); });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden || !down.size) return;
+    for (const id of [...down]) release(id);
+    drain();
+  });
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
     const [x, y] = pos(e);
@@ -1452,7 +1472,7 @@ async function main() {
     renderSync(available);
     if (loginResult === 'ok' && user) banner(t('sync.ok'));
     else if (loginResult === 'failed' || loginResult === 'expired') banner(t('sync.failed'));
-    if (user) applyMerged(await push(progress));
+    if (user) await pushNow();
   });
 
   // A day can roll over while the menu sits open.
