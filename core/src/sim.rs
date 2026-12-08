@@ -205,30 +205,62 @@ impl Sim {
     }
 
     /// Scatter loose pieces beside the board: below it on portrait screens,
-    /// left and right of it on landscape ones.
+    /// left and right of it on landscape ones. The tray is packed tight (a pitch
+    /// just over the separation radius) and its band is shaped so the whole table
+    /// fills the screen: the camera then sits as close as it can.
     fn layout(&mut self, view_aspect: f32, rng: &mut Rng) {
         let n = self.pieces.len();
         let (w, h) = (self.w, self.h);
-        let p = 1.22 * self.cuts.ch.max(1.0);
-        let gap = 0.7;
+        let p = 1.12 * self.cuts.ch.max(1.0);
+        let gap = 0.5;
+        let aspect = view_aspect.max(0.2);
+        // How close the camera can get to a table of this size: bigger is better.
+        let zoom = |lo: Vec2, hi: Vec2| (aspect / (hi.x - lo.x)).min(1.0 / (hi.y - lo.y));
         let mut slots = Vec::new();
         if view_aspect < 1.1 {
-            let (x0, x1) = (-0.3, w + 0.3);
-            let cols = ((x1 - x0) / p).floor().max(1.0) as usize;
-            let rows = n.div_ceil(cols);
-            let px = (x1 - x0) / cols as f32;
+            // Rows below the board, at least as wide as it; wider while that lets the camera in closer.
+            let min_cols = ((w + 0.6) / p).floor().max(1.0) as usize;
+            let shape = |cols: usize| {
+                let rows = n.div_ceil(cols);
+                let x0 = (w - cols as f32 * p) * 0.5;
+                let lo = Vec2::new(x0.min(-0.3) - 0.25, -gap - rows as f32 * p - 0.25);
+                let hi = Vec2::new((x0 + cols as f32 * p).max(w + 0.3) + 0.25, h + 0.35);
+                (rows, x0, lo, hi)
+            };
+            let cols = (min_cols..=n.max(min_cols)).fold(min_cols, |best, c| {
+                let (_, _, lo, hi) = shape(c);
+                let (_, _, blo, bhi) = shape(best);
+                if zoom(lo, hi) > zoom(blo, bhi) * 1.001 { c } else { best }
+            });
+            let (rows, x0, lo, hi) = shape(cols);
+            let px = if cols == min_cols { (w + 0.6) / cols as f32 } else { p };
+            let x0 = if cols == min_cols { -0.3 } else { x0 };
             for k in 0..rows * cols {
                 slots.push(Vec2::new(x0 + ((k % cols) as f32 + 0.5) * px, -gap - ((k / cols) as f32 + 0.5) * p));
             }
-            self.bmin = Vec2::new(x0 - 0.25, -gap - rows as f32 * p - 0.25);
-            self.bmax = Vec2::new(x1 + 0.25, h + 0.35);
+            self.bmin = lo;
+            self.bmax = hi;
         } else {
-            let (y0, y1) = (-0.3, h + 0.3);
-            let rows = ((y1 - y0) / p).floor().max(1.0) as usize;
-            let total = n.div_ceil(rows);
-            let left = total.div_ceil(2);
-            let right = total - left;
-            let py = (y1 - y0) / rows as f32;
+            // Columns left and right of the board, at least as tall as it; taller while that
+            // lets the camera in closer (wide screens have room above and below).
+            let min_rows = ((h + 0.6) / p).floor().max(1.0) as usize;
+            let shape = |rows: usize| {
+                let total = n.div_ceil(rows);
+                let left = total.div_ceil(2);
+                let right = total - left;
+                let y0 = (h - rows as f32 * p) * 0.5;
+                let lo = Vec2::new(-gap - left as f32 * p - 0.25, y0.min(-0.3) - 0.25);
+                let hi = Vec2::new(w + gap + right as f32 * p + 0.25, (y0 + rows as f32 * p).max(h + 0.3) + 0.25);
+                (total, left, y0, lo, hi)
+            };
+            let rows = (min_rows..=n.max(min_rows)).fold(min_rows, |best, r| {
+                let (_, _, _, lo, hi) = shape(r);
+                let (_, _, _, blo, bhi) = shape(best);
+                if zoom(lo, hi) > zoom(blo, bhi) * 1.001 { r } else { best }
+            });
+            let (total, left, y0, lo, hi) = shape(rows);
+            let py = if rows == min_rows { (h + 0.6) / rows as f32 } else { p };
+            let y1 = if rows == min_rows { h + 0.3 } else { y0 + rows as f32 * p };
             for k in 0..rows * total {
                 let (col, row) = (k / rows, k % rows);
                 let y = y1 - (row as f32 + 0.5) * py;
@@ -239,12 +271,16 @@ impl Sim {
                 };
                 slots.push(Vec2::new(x, y));
             }
-            self.bmin = Vec2::new(-gap - left as f32 * p - 0.25, y0 - 0.25);
-            self.bmax = Vec2::new(w + gap + right as f32 * p + 0.25, y1 + 0.25);
+            self.bmin = lo;
+            self.bmax = hi;
         }
+        // A part-filled last row or column leaves its gaps at the far edge, not beside the board.
+        let far = |s: &Vec2| (-s.x).max(s.x - w).max(-s.y).max(s.y - h);
+        slots.sort_by(|a, b| far(a).total_cmp(&far(b)));
+        slots.truncate(n);
         rng.shuffle(&mut slots);
         for i in 0..n {
-            let s = slots[i] + Vec2::new(rng.range(-0.1, 0.1), rng.range(-0.1, 0.1));
+            let s = slots[i] + Vec2::new(rng.range(-0.04, 0.04), rng.range(-0.04, 0.04));
             let g = self.pieces[i].group;
             self.groups[g].offset = s - self.pieces[i].center;
         }
@@ -1179,6 +1215,8 @@ mod tests {
         sim.free_snap = true;
         let i = at(&sim, 1, 1);
         let g = sim.pieces[i].group;
+        // Start at the edge of the catch, away from the tray (its neighbours may sit close enough to pull).
+        sim.groups[g].offset = Vec2::new(MAGNET * 1.05, 0.0);
         sim.begin_drag(g, sim.groups[g].offset);
         let mut entered = 0;
         for k in 0..120 {
@@ -1308,6 +1346,25 @@ mod tests {
         for i in 0..12 {
             let o = sim.groups[sim.pieces[i].group].offset;
             assert!((o - spots[i]).length() < 0.35, "piece {i} at {o:?}, spot {:?}", spots[i]);
+        }
+    }
+
+    #[test]
+    fn tray_starts_settled() {
+        // Every loose piece starts inside the soft walls and clear of the push-apart radius,
+        // so nothing drifts once play begins.
+        for &(cols, rows) in &[(6, 4), (12, 8), (5, 5), (8, 12), (26, 19)] {
+            for &aspect in &[0.46, 0.75, 1.0, 1.33, 1.6, 2.2] {
+                let sim = Sim::new(cols, rows, 1.0, 5, aspect);
+                let (lo, hi) = (sim.bmin + Vec2::splat(0.45), sim.bmax - Vec2::splat(0.45));
+                let pos: Vec<Vec2> = (0..sim.total()).map(|i| sim.piece_pose(i).0.truncate()).collect();
+                for (i, c) in pos.iter().enumerate() {
+                    assert!(c.cmpge(lo).all() && c.cmple(hi).all(), "{cols}x{rows} @{aspect}: piece {i} at {c:?} outside {lo:?}..{hi:?}");
+                    for d in &pos[i + 1..] {
+                        assert!((*c - *d).length() >= 1.02, "{cols}x{rows} @{aspect}: pieces {:.3} apart", (*c - *d).length());
+                    }
+                }
+            }
         }
     }
 
