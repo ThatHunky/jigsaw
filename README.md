@@ -8,6 +8,7 @@ Pieces are solid, bevelled meshes that float above the table, tilt as you drag t
 
 - `core/` — Rust compiled to WebAssembly. Piece cutting, the 3D meshes, physics (floating, drag, snapping, landings, combos) and a WebGL2 renderer with shadow mapping. One draw call for all pieces.
 - `web/` — a small TypeScript shell (Vite): input, haptics, Web Audio, HUD and menus.
+  It installs as an app (an Install key where the browser offers one, Share-menu steps on iPhone) and plays offline: the build generates `dist/sw.js` from `web/sw.template.js`, precaching the app shell and caching pictures as they are played.
 - `deploy/` — the Caddy site block that serves `dist/`.
 
 ## Develop

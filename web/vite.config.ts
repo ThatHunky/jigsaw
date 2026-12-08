@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 import de from './src/lang/de.json' with { type: 'json' };
 import en from './src/lang/en.json' with { type: 'json' };
@@ -165,8 +167,43 @@ function pages(): Plugin {
   };
 }
 
+/** Files from public/ the installed app needs offline (pictures are cached as they are played). */
+const SHELL_PUBLIC = [
+  '/manifest.webmanifest', '/favicon.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png',
+  '/apple-touch-icon.png', '/theme-init.js', '/packs/manifest.json', '/packs/calendar.json',
+];
+
+/** dist/sw.js from sw.template.js: every page, the built assets and the public shell files,
+ *  under a version that changes whenever any of them does. */
+function serviceWorker(): Plugin {
+  return {
+    name: 'jigsaw-sw',
+    apply: 'build',
+    generateBundle: {
+      order: 'post',
+      handler(_opts, bundle) {
+        const pagesList = ['/', ...LANGS.filter((l) => l.slug).map((l) => `/${l.slug}/`)];
+        const built = Object.keys(bundle).filter((f) => f.startsWith('assets/')).sort().map((f) => `/${f}`);
+        const shell = [...pagesList, ...built, ...SHELL_PUBLIC];
+        const h = createHash('sha256');
+        for (const f of Object.keys(bundle).sort()) {
+          const out = bundle[f];
+          h.update(f);
+          if (out.type === 'asset' && f.endsWith('.html')) h.update(String(out.source));
+        }
+        for (const f of SHELL_PUBLIC) h.update(readFileSync(new URL(`./public${f}`, import.meta.url)));
+        const template = readFileSync(new URL('./sw.template.js', import.meta.url), 'utf8');
+        const source = template
+          .replace("'__VERSION__'", JSON.stringify(h.digest('hex').slice(0, 12)))
+          .replace('__SHELL__', JSON.stringify(shell, null, 2));
+        this.emitFile({ type: 'asset', fileName: 'sw.js', source });
+      },
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [pages()],
+  plugins: [pages(), serviceWorker()],
   build: {
     outDir: '../dist',
     emptyOutDir: true,

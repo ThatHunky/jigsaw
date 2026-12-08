@@ -16,6 +16,7 @@ import { FrameSampler, configureStats, rendererName, statError, statEvent, statS
 import { closeStats, openStats, renderStats } from './statsPage';
 import { detectGfx, rememberGfx, type Tier } from './gfx';
 import { onTheme, setThemeMode, themeFrom, themeFromArgb, themeMode, type ThemeMode } from './theme';
+import { installMode, onInstallChange, promptInstall, registerServiceWorker } from './install';
 
 // Event codes from core/src/sim.rs (`ev`).
 const EV = { PICKUP: 1, DROP: 2, SNAP: 3, IMPACT: 4, MAGNET: 5, EDGE: 6, COMPLETE: 7, PROGRESS: 8 } as const;
@@ -403,6 +404,10 @@ async function main() {
   addEventListener('resize', fitWordmark);
   void document.fonts.ready.then(fitWordmark);
   void document.fonts.ready.then(fitTitle);
+  // fonts.ready can resolve before Roboto Flex swaps in (wider), and the keys beside the
+  // wordmark change in number (Install): measure again whenever either happens.
+  document.fonts.addEventListener('loadingdone', () => { fitWordmark(); fitTitle(); });
+  new ResizeObserver(() => fitWordmark()).observe(document.querySelector('#menu .keys')!);
   function renderMenu() {
     $('picTitle').textContent = pictureTitle(menuPic.key);
     fitTitle();
@@ -726,8 +731,8 @@ async function main() {
 
   // ---- results --------------------------------------------------------
   type Result = {
-    /** n: pieces actually cut (keys the bests); size: the size picked, which is what the
-     *  player is told (the cut only gets close to it, e.g. 100 on 4:3 is 12×8 = 96). */
+    /** n: pieces actually cut; size: the size picked, which is what the player is told and
+     *  what the bests are kept by (the cut only gets close to it, e.g. 100 on 4:3 is 12×8 = 96). */
     secs: number; combo: number; n: number; size: number; best: boolean;
     kind: Kind; day: string; streak: number;
   };
@@ -744,9 +749,11 @@ async function main() {
     }
     statPerf();
     const n = game.total();
-    const prev = progress.bests[n];
+    // Kept by the size picked, so one record per size whatever the picture's shape. Builds
+    // before 2026-12-08 keyed by the cut; where the two differ that old record is left alone.
+    const prev = progress.bests[playPieces];
     const best = prev === undefined || secs < prev;
-    if (best) progress.bests[n] = Math.max(0.1, Math.round(secs * 10) / 10);
+    if (best) progress.bests[playPieces] = Math.max(0.1, Math.round(secs * 10) / 10);
     progress.solved++;
     keepStorage();
     // Nothing is locked any more; the field stays in the synced document for older builds.
@@ -1445,6 +1452,28 @@ async function main() {
   $<HTMLInputElement>('poolConsent').addEventListener('change', (e) => {
     $<HTMLButtonElement>('poolSend').disabled = !(e.target as HTMLInputElement).checked;
   });
+
+  // ---- Install app: a key on the start screen and a row in Settings, shown only where the
+  // browser can install it now (its prompt) or on iPhone/iPad (the Share-menu steps).
+  function renderInstall() {
+    const m = installMode();
+    $('installBtn').hidden = !m;
+    $('installRow').hidden = !m;
+  }
+  async function doInstall() {
+    const m = installMode();
+    if (m === 'prompt') await promptInstall();
+    else if (m === 'ios') banner(t('install.ios'));
+  }
+  on('installBtn', () => void doInstall());
+  on('installRow', () => {
+    closeSheet();
+    void doInstall();
+  });
+  onInstallChange(renderInstall);
+  addEventListener('appinstalled', () => banner(t('install.done')));
+  renderInstall();
+  registerServiceWorker();
 
   // ---- Telegram login (Settings): offered only when the server has it configured.
   function renderSync(available: boolean) {

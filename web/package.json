@@ -10,6 +10,7 @@
     "preview": "vite preview --host"
   },
   "devDependencies": {
+    "@types/node": "^24.19.4",
     "binaryen": "^132.0.0",
     "playwright-core": "^1.65.2",
     "typescript": "^7.0.2",

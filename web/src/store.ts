@@ -20,7 +20,7 @@ export type Progress = {
   /** Selected index into SIZES. */
   size: number;
   solved: number;
-  /** Best time in seconds per piece count. */
+  /** Best time in seconds per chosen size (SIZES value; older builds keyed by the cut count). */
   bests: Record<string, number>;
   settings: {
     sound: boolean;

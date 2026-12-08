@@ -17,6 +17,9 @@
     <header class="menu-top">
       <h1 id="wordmark" data-t="title">Jigsaw</h1>
       <div class="keys">
+        <button class="icon-btn tonal" id="installBtn" data-t-label="install.title" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5 12 15l4.5-4.5M5 15.5v2A2.5 2.5 0 0 0 7.5 20h9a2.5 2.5 0 0 0 2.5-2.5v-2"/></svg>
+        </button>
         <button class="icon-btn tonal" id="statsBtn" data-t-label="stats.title" aria-haspopup="dialog">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19.5V13M10 19.5V5.5M15 19.5v-9M20 19.5v-4.5"/></svg>
         </button>
@@ -138,6 +141,10 @@
       <button class="toggle" id="langRow" aria-haspopup="dialog">
         <span class="tg-text"><span data-t="set.language"></span><small id="langName"></small></span>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg>
+      </button>
+      <button class="toggle" id="installRow" hidden>
+        <span class="tg-text"><span data-t="install.title"></span><small data-t="install.sub"></small></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5 12 15l4.5-4.5M5 15.5v2A2.5 2.5 0 0 0 7.5 20h9a2.5 2.5 0 0 0 2.5-2.5v-2"/></svg>
       </button>
       <button class="toggle" id="aboutRow" aria-haspopup="dialog">
         <span data-t="set.about"></span>
