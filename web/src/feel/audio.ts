@@ -14,23 +14,78 @@ export function setSound(on: boolean) {
   if (master && ctx) master.gain.setTargetAtTime(on ? 0.9 : 0, ctx.currentTime, 0.02);
 }
 
+/** The context needs a fresh start: resume() was refused, or it claims to run while its clock
+ *  stands still (Chrome on Android can come back from the background like that, silent). */
+let stale = false;
+let lifecycle = false;
+
+function open() {
+  // Respect the iPhone silent switch and let the player's music keep playing.
+  const nav = navigator as Navigator & { audioSession?: { type: string } };
+  if (nav.audioSession) nav.audioSession.type = 'ambient';
+  const c = new AudioContext({ latencyHint: 'interactive' });
+  const comp = c.createDynamicsCompressor();
+  comp.threshold.value = -14;
+  comp.ratio.value = 4;
+  master = c.createGain();
+  master.gain.value = enabled ? 0.9 : 0;
+  master.connect(comp).connect(c.destination);
+  // Buffers are not tied to a context: a replacement reuses them.
+  if (!buf.tock) build(c);
+  ctx = c;
+  stale = false;
+}
+
 /** Call from a user gesture. Safe to call repeatedly. */
 export function unlockAudio() {
-  if (!ctx) {
-    // Respect the iPhone silent switch and let the player's music keep playing.
-    const nav = navigator as Navigator & { audioSession?: { type: string } };
-    if (nav.audioSession) nav.audioSession.type = 'ambient';
-    ctx = new AudioContext({ latencyHint: 'interactive' });
-    const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -14;
-    comp.ratio.value = 4;
-    master = ctx.createGain();
-    master.gain.value = enabled ? 0.9 : 0;
-    master.connect(comp).connect(ctx.destination);
-    build(ctx);
+  if (ctx && stale) {
+    void ctx.close().catch(() => {});
+    ctx = null;
   }
-  if (ctx.state === 'suspended') void ctx.resume();
+  if (!ctx) open();
+  if (!lifecycle) watchLifecycle();
+  const c = ctx!;
+  // 'interrupted' is Safari's state after a call, Siri or the app going to the background.
+  if (c.state !== 'running' && !document.hidden) {
+    c.resume().then(
+      () => { if ((c.state as string) !== 'running') stale = true; },
+      () => { stale = true; },
+    );
+  }
 }
+
+/**
+ * Leaving the browser can leave the context suspended, interrupted or silently dead, and a
+ * touch pointerdown (all the board listens to) does not count as a gesture that may wake it.
+ * So: let it rest while hidden; on return, retry on the next real activation (pointerup,
+ * touchend, click, key) and, if it still will not run, replace it.
+ */
+function watchLifecycle() {
+  lifecycle = true;
+  document.addEventListener('visibilitychange', () => {
+    const c = ctx;
+    if (!c) return;
+    if (document.hidden) {
+      if (c.state === 'running') void c.suspend().catch(() => {});
+      return;
+    }
+    // Try at once (desktop allows it), then check that the clock really moves.
+    if (c.state !== 'running') void c.resume().catch(() => {});
+    const t0 = c.currentTime;
+    setTimeout(() => {
+      if (ctx === c && !document.hidden && (c.state !== 'running' || c.currentTime === t0)) stale = true;
+    }, 600);
+  });
+  const wake = () => {
+    if (ctx && !document.hidden && (stale || ctx.state !== 'running')) unlockAudio();
+  };
+  for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
+    addEventListener(type, wake, { capture: true, passive: true });
+  }
+}
+
+/** Debug/test hook. */
+export const audioState = () => ({ state: ctx?.state ?? 'none', time: ctx?.currentTime ?? 0, stale });
 
 function make(c: AudioContext, dur: number, fn: (t: number, i: number) => number) {
   const n = Math.floor(c.sampleRate * dur);

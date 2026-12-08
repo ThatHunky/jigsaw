@@ -1,7 +1,7 @@
 import './style.css';
 import init, { Game } from './wasm/jigsaw_core.js';
 import { haptic, setHaptics } from './feel/haptics';
-import { sfx, setSound, unlockAudio } from './feel/audio';
+import { audioState, sfx, setSound, unlockAudio } from './feel/audio';
 import { placeholderScene } from './placeholder';
 import { getLang, loadLang, num, picTitle, setLang, t, type Key, type Lang } from './i18n';
 import { isLang, langInfo, langOfPath, langPath, matchLang } from './langs';
@@ -1468,7 +1468,7 @@ async function main() {
   const debug = new URLSearchParams(location.search).has('debug');
   const dbg = $('debug');
   dbg.hidden = !debug;
-  if (debug) Object.assign(window, { __game: game, __progress: progress, __share: () => shareFile, __theme: themeFromArgb });
+  if (debug) Object.assign(window, { __game: game, __progress: progress, __share: () => shareFile, __theme: themeFromArgb, __audio: audioState });
   let lastT = performance.now();
   let frames = 0, acc = 0, worst = 0;
   let slowAvg = 16, slowFor = 0;
